@@ -70,6 +70,6 @@
     "viem": "^2.57.0"
   },
   "devDependencies": {
-    "viem": "2.57.16"
+    "viem": "2.58.8"
   }
 }

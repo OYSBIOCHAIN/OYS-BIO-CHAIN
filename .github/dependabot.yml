@@ -1,31 +1,34 @@
 version: 2
+# Updates come once a week, grouped: one pull request for the CI actions and one for the npm tooling of the root,
+# contracts and SDK. Security updates are separate and still open as soon as an advisory is published.
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ['*']
   - package-ecosystem: npm
-    directory: /
+    directories: [/, /contracts, /sdk]
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
-  - package-ecosystem: npm
-    directory: /contracts
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
     # The compiler and OpenZeppelin are pinned to the versions the deployed contracts were built and verified with
     # (solc 0.8.38, paris); a newer version would no longer reproduce their bytecode.
     ignore:
       - dependency-name: solc
       - dependency-name: '@openzeppelin/contracts'
-  - package-ecosystem: npm
-    directory: /sdk
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
+  # The wallet's libraries change only in a wallet release, so that each published ZIP can be rebuilt from its tag and
+  # every release is reviewed with them. No version update pull requests here; security updates still open.
   - package-ecosystem: npm
     directory: /wallet
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0

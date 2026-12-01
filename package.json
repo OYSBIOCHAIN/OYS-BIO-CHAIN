@@ -13,6 +13,6 @@
     "node": ">=22.13"
   },
   "devDependencies": {
-    "viem": "2.57.16"
+    "viem": "2.58.8"
   }
 }
