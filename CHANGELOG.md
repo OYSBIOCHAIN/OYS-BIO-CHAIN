@@ -123,6 +123,16 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
   usual paths, a route without a price is never marked best, and the Bridge page offers to pay a deposit only while
   nothing has arrived and keeps the deposit address in view.
 
+### Seventh audit pass — 2026-12-01
+
+- A seventh pass of the internal security review (revision 9.2) of the changes of the day: the NFT market look, the
+  Connect wallet fix on app.oys.bio and OysBio Wallet 0.6.2.
+- OysBio Wallet 0.6.3 binds every site request to the network it was asked on (see below).
+- The NFT, DEX and app sites retry their network settings up to four times before falling back to the explorer.
+- Connect wallet on app.oys.bio opens the list of wallets right under the button when there are several, and says so
+  when there is none.
+- `linux/web-update.sh` keeps the newest five rollback copies of the site and of the explorer page.
+
 ### Mainnet audit pass — 2026-12-01
 
 - A sixth pass of the internal security review (revision 9.1) focused on the Mainnet: every contract read back from
@@ -142,6 +152,21 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
   from the chain, and a dry run of `linux/setup-proxy.sh` no longer prints the metrics token.
 
 ## OysBio Wallet
+
+### 0.6.3 — 2026-12-01
+
+- A transaction or token request from a site stays bound to the network it was asked on. If the wallet moves to
+  another network while the confirmation is open, the screen says so, Confirm is locked and nothing is sent: the site
+  has to ask again.
+- A transaction whose `chainId` is not the network of the wallet is refused (error -32602).
+- The network menu links only to `https` block explorers.
+
+### 0.6.2 — 2026-12-01
+
+- A network picker in a sheet: search, the networks, custom networks and test networks (which can be hidden), with a
+  menu per network to edit its RPC, open its block explorer or remove it.
+- Each built-in network shows its own logo, bundled in the extension (source and trademark note in
+  `src/icons/CHAIN-LOGOS.txt`).
 
 ### 0.6.1 — 2026-12-01
 

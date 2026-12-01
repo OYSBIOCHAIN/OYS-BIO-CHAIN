@@ -66,6 +66,12 @@ const PATHS = {
   file: 'M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6',
   words: 'M4 6h16M4 12h16M4 18h10',
   wallet: 'M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4zM4 7l11-3v3M16 13.5h.01',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  more: 'M12 5.5h.01M12 12h.01M12 18.5h.01',
+  close: 'M6 6l12 12M18 6 6 18',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M20 20l-4-4',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
 };
 const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
 function qrSvg(text) {
@@ -125,9 +131,81 @@ const top = (withControls) => `
   <header class="top">
     <div class="brand"><img class="lockup" src="icons/logo-horizontal.svg" alt="OYS BIO CHAIN">${withControls ? '' : '<span class="product">Wallet</span>'}</div>
     ${withControls ? `
-      <label class="net"><span class="dot" aria-hidden="true"></span><select data-change="network" aria-label="Network">${st.networks.map((n) => `<option value="${esc(n.key)}"${n.key === st.network.key ? ' selected' : ''}>${esc(n.short || n.name)}</option>`).join('')}<option value="__networks">Networks…</option></select></label>
+      <button class="pill net-pill" data-act="net-open" type="button" aria-haspopup="dialog" aria-label="Network: ${esc(st.network.name)}. Change network" title="Change network">${netIcon(st.network, 'mini')}<span class="nm">${esc(st.network.oysbio && st.network.testnet ? 'Testnet' : st.network.short || st.network.name)}</span>${ic('down')}</button>
       <button class="pill icon" data-act="lock" type="button" aria-label="Lock" title="Lock the wallet">${ic('lock')}</button>` : ''}
   </header>`;
+
+// ---- The network picker (0.6.2): a sheet like the big wallets have, in place of the browser's own drop-down list.
+// Search, each network with its icon, the one in use marked, a menu per network (RPC, explorer, remove), test networks
+// behind a switch, and "Add a custom network" at the foot. ----
+// Built-in networks show their own logo, bundled in icons/chain-<key>.png (the extension loads no picture from the
+// web: img-src 'self' data:); OysBio shows its coin; added networks a tone from their name.
+const LOGO = new Set(['ethereum', 'base', 'arbitrum', 'optimism', 'bsc', 'robinhood']);
+function netIcon(n, cls = '') {
+  if (n.oysbio) return `<span class="nic coin ${cls}${n.testnet ? ' test' : ''}" aria-hidden="true"><img src="icons/coin.svg" alt=""></span>`;
+  if (LOGO.has(n.key)) return `<span class="nic logo ${cls}" aria-hidden="true"><img src="icons/chain-${n.key}.png" alt=""></span>`;
+  const t = String(n.name).replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?';
+  return `<span class="nic c${tone(n.name)} ${cls}" aria-hidden="true">${esc(t)}</span>`;
+}
+let netSheet = null; // { q: search text, menu: key of the network whose menu is open }
+let showTest = (() => { try { return localStorage.getItem('oys_show_test') !== '0'; } catch { return true; } })();
+function netRows() {
+  const q = netSheet.q.trim().toLowerCase();
+  const hit = (n) => !q || [n.name, n.short, n.symbol, String(n.id)].some((x) => String(x || '').toLowerCase().includes(q));
+  const row = (n) => {
+    const on = n.key === st.network.key;
+    const open = netSheet.menu === n.key;
+    // only an https explorer becomes a link (the background accepts no other; this is a second guard)
+    const explorer = /^https:\/\/[^\s"'<>]+$/i.test(String(n.explorer || '')) ? n.explorer : '';
+    return `<div class="nrow${on ? ' on' : ''}${open ? ' open' : ''}">
+      <button class="nrow-main" type="button" data-act="net-pick" data-key="${esc(n.key)}"${on ? ' aria-current="true"' : ''}>${netIcon(n)}<span class="grow"><b>${esc(n.name)}</b><span class="small muted">${esc(n.symbol)} · Chain ID ${esc(n.id)}${n.rpcCustom ? ' · your RPC' : ''}</span></span>${on ? `<span class="ncheck" aria-label="In use">${ic('check')}</span>` : ''}</button>
+      <button class="nmore" type="button" data-act="net-menu" data-key="${esc(n.key)}" aria-label="More for ${esc(n.name)}" aria-expanded="${open}" aria-haspopup="menu">${ic('more')}</button>
+      ${open ? `<div class="nmenu" role="menu">
+        <button role="menuitem" type="button" data-act="net-edit" data-key="${esc(n.key)}">${ic('edit')}Edit RPC</button>
+        ${explorer ? `<a role="menuitem" href="${esc(explorer)}" target="_blank" rel="noreferrer">${ic('globe')}Open block explorer</a>` : ''}
+        ${n.custom ? `<button role="menuitem" class="danger" type="button" data-act="net-remove" data-key="${esc(n.key)}">${ic('trash')}Remove network</button>` : ''}
+      </div>` : ''}
+    </div>`;
+  };
+  const sec = (title, list) => (list.length ? `<h3 class="nsec">${title}</h3>${list.map(row).join('')}` : '');
+  const main = st.networks.filter((n) => !n.testnet && !n.custom && hit(n));
+  const custom = st.networks.filter((n) => n.custom && hit(n));
+  const test = st.networks.filter((n) => n.testnet && hit(n));
+  // on a test network the switch stays on: the network in use is never hidden
+  const forced = !!st.network.testnet;
+  const showT = showTest || forced || !!q;
+  const toggle = `<label class="ntoggle"><span class="grow"><b>Show test networks</b><span class="small muted">${forced ? 'On while the wallet is on a test network' : 'Coins on test networks have no value'}</span></span><input id="net-test" type="checkbox" role="switch" data-change="net-test"${showTest || forced ? ' checked' : ''}${forced ? ' disabled' : ''}><i aria-hidden="true"></i></label>`;
+  const none = !main.length && !custom.length && !test.length;
+  return `${none ? `<p class="nnone">No network matches “${esc(netSheet.q.trim())}”. Add it as a custom network below.</p>` : ''}
+    ${sec('Networks', main)}${sec('Custom networks', custom)}
+    ${q ? '' : toggle}
+    ${showT ? sec('Test networks', test) : ''}`;
+}
+const netSheetHtml = () => `<div class="sheet-wrap" id="net-sheet">
+  <button class="scrim" type="button" data-act="net-close" aria-label="Close" tabindex="-1"></button>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="net-h">
+    <div class="sheet-head"><h2 id="net-h">Select a network</h2><button class="sheet-x" type="button" data-act="net-close" aria-label="Close">${ic('close')}</button></div>
+    <label class="nsearch">${ic('search')}<input id="net-q" type="search" placeholder="Search networks" autocomplete="off" spellcheck="false" aria-label="Search networks" value="${esc(netSheet.q)}"></label>
+    <div class="sheet-body" id="net-list">${netRows()}</div>
+    <div class="sheet-foot"><button class="btn ghost add-net" type="button" data-act="net-add">${ic('plus')}Add a custom network</button></div>
+  </section>
+</div>`;
+const paintNets = () => { const l = document.getElementById('net-list'); if (l && netSheet) l.innerHTML = netRows(); };
+function openNets() {
+  netSheet = { q: '', menu: null };
+  app.insertAdjacentHTML('beforeend', netSheetHtml());
+  const on = app.querySelector('#net-list .nrow.on');
+  if (on) on.scrollIntoView({ block: 'nearest' });
+  const i = document.getElementById('net-q');
+  if (i) i.focus();
+}
+function closeNets() {
+  netSheet = null;
+  const s = document.getElementById('net-sheet');
+  if (s) s.remove();
+  const p = app.querySelector('.net-pill');
+  if (p) p.focus();
+}
 const hero = (title, rest) => `<div class="hero on-band"><img class="stacked" src="icons/logo-stacked.svg" alt="OYS BIO CHAIN"><p class="kicker">Wallet</p><h1>${title} <span>${rest}</span></h1></div>`;
 const noteHtml = () => (note ? `<div class="note ${note.kind}" role="${note.kind === 'bad' ? 'alert' : 'status'}">${esc(note.text)}</div>` : '');
 const hostOf = (u) => { try { return new URL(u).host; } catch { return String(u || ''); } };
@@ -145,7 +223,8 @@ const keyfileField = (tabView) => `<label class="file" for="kf"><input id="kf" t
 
 function tokensHtml() {
   if (!pf) return '<div class="skeleton"></div><div class="skeleton"></div>';
-  const native = `<button class="item as-btn" data-act="send-asset" data-asset="" type="button">${st.network.oysbio ? '<img class="av coin" src="icons/coin.svg" alt="">' : avatar(st.network.symbol)}<span class="grow"><span>${esc(st.network.symbol)}</span><span class="small muted">${esc(st.network.name)}</span></span><span class="amount">${esc(units(pf.balance))}</span></button>`;
+  // the coin of the network carries the network's own icon (as in the network picker)
+  const native = `<button class="item as-btn" data-act="send-asset" data-asset="" type="button">${st.network.oysbio ? '<img class="av coin" src="icons/coin.svg" alt="">' : netIcon(st.network)}<span class="grow"><span>${esc(st.network.symbol)}</span><span class="small muted">${esc(st.network.name)}</span></span><span class="amount">${esc(units(pf.balance))}</span></button>`;
   // A token's own picture (on-chain contractURI, as the explorer reports it) when it has one, else its letters.
   const rows = pf.tokens.map((t) => `<button class="item as-btn" data-act="send-asset" data-asset="${esc(t.address)}" type="button">${t.logo ? `<img class="av coin" src="${esc(t.logo)}" alt="">` : avatar(t.symbol)}<span class="grow"><span>${esc(t.symbol)}</span><span class="small muted">${esc(t.name)}</span></span><span class="amount">${esc(units(t.balance, t.decimals))}</span></button>`).join('');
   return `${native}${rows}<div class="list-foot">${pf.explorerOk ? '' : '<span class="small muted">The explorer is not reachable: showing saved tokens only. </span>'}<button class="link" data-act="go" data-view="addToken" type="button">+ Add a token</button></div>`;
@@ -632,6 +711,12 @@ const screens = {
     const p = st.pending[0];
     const a = st.accounts[st.selected];
     const more = st.pending.length > 1 ? `<p class="small muted center">${st.pending.length - 1} more request(s) waiting.</p>` : '';
+    // a transaction or token request belongs to the network the site asked on (OYS-217): it is shown with that
+    // network, and if the wallet has moved to another one since, it can only be rejected
+    const bound = p.kind === 'tx' || p.kind === 'watch';
+    const rn = (bound && st.networks.find((x) => x.key === p.payload.network)) || st.network;
+    const moved = bound && p.payload.network !== st.network.key;
+    const movedNote = moved ? `<div class="note bad" id="moved">The wallet is now on ${esc(st.network.name)}, but this request was made on ${esc(rn.name)}. It cannot be confirmed here: reject it and ask again from the site.</div>` : '';
     let title, body, yes = 'Approve';
     if (p.kind === 'connect') {
       title = 'Connect to this site?';
@@ -661,14 +746,14 @@ const screens = {
       const value = t.value ? units(BigInt(t.value).toString()) : '0';
       const hasData = (t.data || t.input || '0x') !== '0x';
       title = hasData ? 'Approve this contract call?' : 'Send this payment?';
-      body = `<div id="describe"></div><dl class="card kv"><dt>Network</dt><dd>${esc(st.network.name)}</dd><dt>From</dt><dd class="mono">${esc(short(a.address))}</dd><dt>To</dt><dd class="mono">${esc(t.to || 'New contract')}</dd><dt>Amount</dt><dd>${esc(value)} ${esc(st.network.symbol)}</dd>${hasData ? `<dt>Data</dt><dd class="mono">${esc(String(t.data || t.input).slice(0, 42))}…</dd>` : ''}<dt>Fee, at most</dt><dd id="fee">…</dd></dl>${hasData ? '<div class="note warn" id="callwarn">This calls a contract. Continue only if you trust this site.</div>' : ''}`;
+      body = `<div id="describe"></div><dl class="card kv"><dt>Network</dt><dd>${esc(rn.name)}</dd><dt>From</dt><dd class="mono">${esc(short(a.address))}</dd><dt>To</dt><dd class="mono">${esc(t.to || 'New contract')}</dd><dt>Amount</dt><dd>${esc(value)} ${esc(rn.symbol)}</dd>${hasData ? `<dt>Data</dt><dd class="mono">${esc(String(t.data || t.input).slice(0, 42))}…</dd>` : ''}<dt>Fee, at most</dt><dd id="fee">…</dd></dl>${hasData ? '<div class="note warn" id="callwarn">This calls a contract. Continue only if you trust this site.</div>' : ''}`;
       yes = 'Confirm';
     }
     return `${top(false)}<div class="pad">
       <div class="on-band head"><div><p class="muted small">Request from</p><div class="origin"><span class="fi">${ic('globe')}</span>${esc(p.origin.replace(/^https?:\/\//, ''))}</div></div></div>
-      <h1 class="ask">${title}</h1>${body}${noteHtml()}${more}
+      <h1 class="ask">${title}</h1>${movedNote}${body}${noteHtml()}${more}
       <div class="spacer"></div>
-      <div class="row"><button class="btn ghost" data-act="resolve" data-id="${esc(p.id)}" data-approve="0" type="button"${busy ? ' disabled' : ''}>Reject</button><button class="btn" data-act="resolve" data-id="${esc(p.id)}" data-approve="1" type="button"${busy ? ' disabled' : ''}>${yes}</button></div>
+      <div class="row"><button class="btn ghost" data-act="resolve" data-id="${esc(p.id)}" data-approve="0" type="button"${busy ? ' disabled' : ''}>Reject</button><button class="btn" data-act="resolve" data-id="${esc(p.id)}" data-approve="1" type="button"${busy || moved ? ' disabled' : ''}>${yes}</button></div>
     </div>`;
   },
 };
@@ -742,6 +827,9 @@ async function render() {
   else if (!screens[name] || ['welcome', 'create', 'import', 'unlock'].includes(name)) name = 'home';
   app.dataset.screen = name;
   app.innerHTML = screens[name]();
+  // the network picker stays open across a redraw of the screen under it (only where the header has the network)
+  if (netSheet && app.querySelector('.net-pill')) app.insertAdjacentHTML('beforeend', netSheetHtml());
+  else netSheet = null;
   if (st.unlocked && ['home', 'send', 'addToken', 'swap'].includes(name)) loadAssets(false);
   if (name === 'swap' && !view.dex && !view.dexLoading) {
     view.dexLoading = true;
@@ -864,10 +952,32 @@ async function fillAmount(pct) {
 }
 
 app.addEventListener('click', async (e) => {
+  // a click anywhere else closes the open menu of a network
+  if (netSheet && netSheet.menu && !e.target.closest('.nmenu, [data-act="net-menu"]')) { netSheet.menu = null; paintNets(); }
   const b = e.target.closest('[data-act]');
   if (!b || busy) return;
   const act = b.dataset.act;
   try {
+    if (act === 'net-open') return openNets();
+    if (act === 'net-close') return closeNets();
+    if (act === 'net-menu') {
+      netSheet.menu = netSheet.menu === b.dataset.key ? null : b.dataset.key;
+      paintNets();
+      const m = app.querySelector('.nmenu');
+      if (m) { m.scrollIntoView({ block: 'nearest' }); m.querySelector('[role="menuitem"]').focus({ preventScroll: true }); }
+      return;
+    }
+    if (act === 'net-add') { netSheet = null; return go('network'); }
+    if (act === 'net-pick') {
+      const key = b.dataset.key;
+      netSheet = null;
+      if (key !== st.network.key) {
+        await call('setNetwork', { key });
+        pf = null; feed = null;
+        view = { name: ['send', 'nft', 'addToken', 'swap'].includes(view.name) ? 'home' : view.name };
+      }
+      return render();
+    }
     if (act === 'go') return go(b.dataset.view);
     if (act === 'tab') { tab = b.dataset.tab; return render(); }
     if (act === 'lock') { await call('lock'); pf = null; feed = null; return go('home'); }
@@ -924,8 +1034,14 @@ app.addEventListener('click', async (e) => {
       note = { kind: 'ok', text: `Sent from ${r.job.fromChain}. Transaction ${short(r.hash)}. Follow it under Transfers.` };
       return render();
     }
-    if (act === 'net-edit') return go('network', { key: b.dataset.key });
-    if (act === 'net-remove') { await call('removeNetwork', { key: b.dataset.key }); pf = null; feed = null; note = { kind: 'ok', text: 'Network removed.' }; return render(); }
+    if (act === 'net-edit') { netSheet = null; return go('network', { key: b.dataset.key }); }
+    if (act === 'net-remove') {
+      await call('removeNetwork', { key: b.dataset.key });
+      pf = null; feed = null;
+      if (netSheet) netSheet.menu = null;
+      note = { kind: 'ok', text: 'Network removed.' };
+      return render();
+    }
     if (act === 'revoke') {
       const p = view.approvals.list[Number(b.dataset.index)];
       busy = true;
@@ -951,6 +1067,7 @@ app.addEventListener('click', async (e) => {
 });
 
 app.addEventListener('input', (e) => {
+  if (netSheet && e.target && e.target.id === 'net-q') { netSheet.q = e.target.value; netSheet.menu = null; return paintNets(); }
   if (view.name !== 'bridge' || !e.target || e.target.id !== 'am') return;
   if (view.routes) { view.routes = null; const r = document.getElementById('br-routes'); if (r) r.innerHTML = ''; const g = document.getElementById('br-go'); if (g) g.textContent = 'Compare routes'; }
 });
@@ -958,12 +1075,12 @@ app.addEventListener('input', (e) => {
 app.addEventListener('change', async (e) => {
   const what = e.target.dataset.change;
   try {
-    if (what === 'network') {
-      if (e.target.value === '__networks') { e.target.value = st.network.key; return go('networks'); }
-      await call('setNetwork', { key: e.target.value });
-      pf = null; feed = null;
-      view = { name: ['send', 'nft', 'addToken', 'swap'].includes(view.name) ? 'home' : view.name };
-      await render();
+    if (what === 'net-test') {
+      showTest = e.target.checked;
+      try { localStorage.setItem('oys_show_test', showTest ? '1' : '0'); } catch {}
+      paintNets();
+      const t = document.getElementById('net-test');
+      if (t) t.focus();
     } else if (what === 'autolock') {
       await call('setAutoLock', { minutes: Number(e.target.value) });
       note = { kind: 'ok', text: 'Lock time saved.' };
@@ -1012,6 +1129,13 @@ app.addEventListener('change', async (e) => {
   } catch (err) {
     fail(err);
   }
+});
+
+// Escape closes the menu of a network first, then the network picker
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !netSheet) return;
+  e.preventDefault();
+  if (netSheet.menu) { netSheet.menu = null; paintNets(); } else closeNets();
 });
 
 app.addEventListener('submit', async (e) => {
@@ -1205,6 +1329,8 @@ app.addEventListener('submit', async (e) => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'session' && changes.pending && !busy) render().catch(() => {});
+  // a site switched the network while a confirmation is open: draw it again, so it says so (OYS-217)
+  else if (area === 'local' && changes.network && !busy && app.dataset.screen === 'approve') render().catch(() => {});
 });
 
 render().catch(fail);

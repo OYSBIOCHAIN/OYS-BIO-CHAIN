@@ -198,3 +198,18 @@ test('extension pages load images only from the wallet itself or inline data, an
   assert.ok(!/connect-src[^;]*\bhttp:(?!\/\/(localhost|127\.0\.0\.1))/.test(csp), 'no plain http to other hosts');
   assert.ok(!/connect-src[^;]*\b(\*|wss?:)[\s;]/.test(csp));
 });
+
+test('network picker: every built-in network other than OysBio has its own logo, bundled as a 96 px PNG', () => {
+  const icons = path.join(HERE, '..', 'src', 'icons');
+  const popup = fs.readFileSync(path.join(HERE, '..', 'src', 'popup.js'), 'utf8');
+  const listed = (popup.match(/const LOGO = new Set\(\[([^\]]*)\]\)/) || [])[1] || '';
+  for (const n of Object.values(NETWORKS).filter((x) => !x.oysbio)) {
+    const f = path.join(icons, `chain-${n.key}.png`);
+    assert.ok(fs.existsSync(f), `logo of ${n.name} missing: icons/chain-${n.key}.png`);
+    const b = fs.readFileSync(f);
+    assert.equal(b.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', `${n.name}: not a PNG`);
+    assert.equal(b.readUInt32BE(16), 96, `${n.name}: width`);
+    assert.equal(b.readUInt32BE(20), 96, `${n.name}: height`);
+    assert.ok(listed.includes(`'${n.key}'`), `${n.name} is not in the popup's LOGO list`);
+  }
+});

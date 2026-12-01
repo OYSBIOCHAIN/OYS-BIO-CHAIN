@@ -141,6 +141,31 @@ try {
   const onBase = await dapp.ev(`window.oysbio.request({ method: 'eth_chainId' })`);
   await dapp.ev(`window.oysbio.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x110a6' }] })`);
   check('a connected site can switch the wallet to Base and back to OysBio Testnet', onBase === '0x2105' && (await call('state')).network.key === 'testnet', onBase);
+  // A request stays on the network it was made on (seventh audit pass, 1 Dec 2026, OYS-217): a connected site asks for
+  // a payment on the testnet, then switches the wallet to Base while the confirmation is open. Confirming must not send
+  // it on Base. (The test account holds nothing on Base, so before the fix the attempt only failed there for lack of
+  // funds: nothing can be lost.)
+  await dapp.ev(`(window.__tx = window.oysbio.request({ method: 'eth_sendTransaction', params: [{ from: '${address}', to: '0x000000000000000000000000000000000000dEaD', value: '0x1' }] }).then((h) => ({ h }), (e) => ({ code: e.code, m: e.message })), 1)`);
+  p = await pending('tx');
+  const reqNet = p && p.payload ? p.payload.network : null;
+  await dapp.ev(`window.oysbio.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2105' }] })`);
+  let shownAfter = null;
+  const at = (await targets()).find((x) => x.type === 'page' && x.url.includes('popup.html?approve'));
+  if (at) {
+    const a = await attach(at.webSocketDebuggerUrl);
+    await sleep(1500);
+    shownAfter = await a.ev(`({ moved: !!document.getElementById('moved'), locked: !!document.querySelector('[data-approve="1"]')?.disabled, network: [...document.querySelectorAll('.kv dt')].find((d) => d.textContent === 'Network')?.nextElementSibling?.textContent || '' })`);
+    if (SHOTS) { await a.cdp('Emulation.setDeviceMetricsOverride', { width: 380, height: 580, deviceScaleFactor: SCALE, mobile: false }); await sleep(600); await a.shot('5b-approve-network-moved'); }
+    a.close();
+  }
+  check('the open confirmation says the wallet moved, keeps the request\'s network and locks Confirm', !!shownAfter && shownAfter.moved && shownAfter.locked && shownAfter.network === 'OysBio Chain Testnet', JSON.stringify(shownAfter));
+  const raced = await call('resolve', { id: p.id, approve: true });
+  const racedTx = await dapp.ev('window.__tx');
+  await dapp.ev(`window.oysbio.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x110a6' }] })`);
+  check('a payment asked on the testnet is not sent after a site switches the wallet to Base', reqNet === 'testnet' && !racedTx.h && /changed network/i.test(`${racedTx.m || ''} ${raced.error || ''}`), JSON.stringify({ reqNet, racedTx, raced }));
+  const wrongChain = await dapp.ev(`Promise.race([window.oysbio.request({ method: 'eth_sendTransaction', params: [{ from: '${address}', to: '0x000000000000000000000000000000000000dEaD', value: '0x1', chainId: '0x2105' }] }).then(() => 0, (e) => e.code), new Promise((r) => setTimeout(() => r('asked the user'), 4000))])`);
+  for (const x of (await call('state')).pending.filter((q) => q.kind === 'tx')) await call('resolve', { id: x.id, approve: false });
+  check('a transaction for another chain than the wallet is on is refused (-32602)', wrongChain === -32602, String(wrongChain));
   // The faucet is one of the apps on app.oys.bio (since 27 November 2026), which opens only with a connected
   // wallet: press its "Connect wallet", approve in the wallet, then open the testnet faucet there.
   await dapp.cdp('Page.navigate', { url: APP + '/testnet/' });
@@ -456,9 +481,20 @@ try {
     const swapBsc = await call('swapInfo');
     check('on BNB Chain: the coin is BNB, history is the wallet\'s own, Swap says it works on OysBio Chain only', st.network.symbol === 'BNB' && feedBsc.local === true && swapBsc.enabled === false && /OysBio Chain only/.test(swapBsc.reason || ''), swapBsc.reason || swapBsc.error);
     await ui.ev('location.reload()'); await sleep(3500);
-    const head = await ui.ev(`(() => { const s = document.querySelector('select[data-change="network"]'); return { sel: s.options[s.selectedIndex].textContent, all: [...s.options].map((o) => o.textContent), nfts: !!document.querySelector('[data-tab="nfts"]') }; })()`);
-    check('the network picker names every network and has no NFTs tab off OysBio Chain', head.sel === 'BNB Chain' && ['OysBio', 'OysBio Testnet', 'Ethereum', 'Base', 'Arbitrum', 'Optimism', 'BNB Chain', 'Robinhood'].every((x) => head.all.includes(x)) && !head.nfts, JSON.stringify(head));
+    // the network picker (0.6.2): a sheet with search, every network with the one in use marked, test networks on a switch
+    const head = await ui.ev(`(() => ({ pill: document.querySelector('.net-pill .nm')?.textContent || '', nfts: !!document.querySelector('[data-tab="nfts"]') }))()`);
     await ui.shot('16-bnb-home');
+    await tap('.net-pill'); await sleep(600);
+    const sheet = await ui.ev(`(() => ({ names: [...document.querySelectorAll('#net-list .nrow-main b')].map((b) => b.textContent), on: document.querySelector('#net-list .nrow.on b')?.textContent || '', test: !!document.getElementById('net-test'), add: !!document.querySelector('[data-act="net-add"]') }))()`);
+    check('the header names the network; the picker lists every network with the one in use marked; no NFTs tab off OysBio Chain', head.pill === 'BNB Chain' && !head.nfts && ['OysBio Chain', 'OysBio Chain Testnet', 'Ethereum', 'Base', 'Arbitrum One', 'OP Mainnet', 'BNB Smart Chain', 'Robinhood Chain'].every((x) => sheet.names.includes(x)) && sheet.on === 'BNB Smart Chain' && sheet.test && sheet.add, JSON.stringify({ head, sheet }));
+    await ui.shot('16a-network-picker');
+    await ui.ev(`(() => { const i = document.getElementById('net-q'); i.value = 'arb'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(300);
+    const found = await ui.ev(`[...document.querySelectorAll('#net-list .nrow-main b')].map((b) => b.textContent)`);
+    await tap('[data-act="net-pick"][data-key="arbitrum"]'); await sleep(1200);
+    const picked = (await call('state')).network.key;
+    const closed = !(await ui.ev(`!!document.getElementById('net-sheet')`));
+    check('searching the picker narrows the list; choosing a network switches the wallet and closes the picker', found.length === 1 && found[0] === 'Arbitrum One' && picked === 'arbitrum' && closed, JSON.stringify({ found, picked, closed }));
+    await call('setNetwork', { key: 'bsc' });
     // a site adds a network the wallet does not know: shown to the user, the RPC is asked for its chain id
     await dapp.ev(`(window.__r = window.oysbio.request({ method: 'wallet_addEthereumChain', params: [{ chainId: '0x89', chainName: 'Polygon', rpcUrls: ['https://polygon-bor-rpc.publicnode.com'], nativeCurrency: { name: 'POL', symbol: 'POL', decimals: 18 }, blockExplorerUrls: ['https://polygonscan.com'] }] }).then((x) => ({ x }), (e) => ({ code: e.code, m: e.message })), 1)`);
     p = await pending('addChain');

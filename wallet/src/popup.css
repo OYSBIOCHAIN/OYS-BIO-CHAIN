@@ -80,19 +80,20 @@ p { margin: 0 0 10px; }
 a { color: var(--brand); }
 
 /* header: the OYS BIO CHAIN logo (horizontal, on-dark; never under 140 px wide), network and lock */
-.top { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; color: #f3f7ee; min-height: 56px; }
+.top { display: flex; align-items: center; gap: 6px; padding: 14px 16px 10px; color: #f3f7ee; min-height: 56px; }
 .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; min-width: 0; }
 .brand .lockup { width: 178px; height: auto; display: block; }
 .brand .product { font-size: 10.5px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; line-height: 14px; color: rgba(243, 247, 238, .6); margin-left: 2px; }
-.pill, .top select {
+.pill {
   appearance: none; background: rgba(243, 247, 238, .08); color: #f3f7ee; border: 1px solid rgba(243, 247, 238, .2);
   border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
 }
-.net { position: relative; display: inline-flex; align-items: center; margin: 0; font-weight: 600; }
-.net .dot { position: absolute; left: 11px; top: 50%; margin-top: -3px; pointer-events: none; }
-.top select { padding: 6px 26px 6px 24px; background-image: linear-gradient(45deg, transparent 50%, #f3f7ee 50%), linear-gradient(135deg, #f3f7ee 50%, transparent 50%); background-position: calc(100% - 14px) 53%, calc(100% - 10px) 53%; background-size: 4px 4px; background-repeat: no-repeat; }
-.top select option { color: #0a2b28; }
-.pill:hover, .top select:hover { background-color: rgba(243, 247, 238, .16); }
+.pill:hover { background-color: rgba(243, 247, 238, .16); }
+/* the network in the header: its icon (lime dot = the live network), its name, a chevron; opens the picker */
+.net-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 4px; max-width: 126px; min-width: 0; }
+.top .pill.icon { flex: none; }
+.net-pill .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.net-pill > svg.ic { flex: none; width: 13px; height: 13px; opacity: .75; }
 .pill.icon { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; }
 .pill.icon svg.ic { width: 15px; height: 15px; }
 /* lime marks the live state only: the network the wallet is on */
@@ -368,3 +369,70 @@ label .link { font-size: 11.5px; margin-left: 6px; }
 .br-route input[type="radio"] { width: 16px; height: 16px; padding: 0; border-radius: 50%; box-shadow: none; flex: none; }
 .br-route .grow { min-width: 0; }
 .br-route .grow > span { display: block; }
+
+/* ---- Network picker (0.6.2): a sheet over the screen, in the structure of the big wallets ---- */
+:root { --sel-bar: #0c5f5a; }
+@media (prefers-color-scheme: dark) { :root { --sel-bar: #b9f055; } }
+/* network icons: OysBio's coin, each built-in network's own logo (icons/chain-<key>.png), a tone for added networks */
+.nic { position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 750; line-height: 1; letter-spacing: -.02em; color: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
+.nic img { width: 100%; height: 100%; display: block; border-radius: 50%; object-fit: cover; }
+.nic.coin { box-shadow: none; }
+/* a hairline keeps the white logos (Ethereum, Base) apart from a light background */
+.nic.logo { box-shadow: 0 0 0 1px var(--line); }
+.nic.test::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; background: #e2b04a; box-shadow: 0 0 0 2px var(--card); }
+.nic.mini { width: 22px; height: 22px; font-size: 8.5px; box-shadow: 0 0 0 1px rgba(243, 247, 238, .25); }
+.nic.mini::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 2px #0a3a35; }
+
+#app > .sheet-wrap { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; justify-content: flex-end; }
+.scrim { position: absolute; inset: 0; border: 0; padding: 0; margin: 0; background: rgba(2, 16, 14, .58); cursor: default; animation: oys-fade .18s ease-out; }
+.sheet { position: relative; display: flex; flex-direction: column; height: calc(100% - 26px); background: var(--bg); border-radius: 24px 24px 0 0; box-shadow: 0 -20px 44px -22px rgba(0, 0, 0, .55); animation: oys-rise .22s cubic-bezier(.2, .8, .2, 1); }
+.sheet::before { content: ""; position: absolute; top: 7px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line-strong); }
+.sheet-head { position: relative; display: flex; align-items: center; justify-content: center; padding: 20px 52px 12px; }
+.sheet-head h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+.sheet-x { position: absolute; right: 10px; top: 13px; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); display: grid; place-items: center; cursor: pointer; }
+.sheet-x:hover { background: var(--soft); }
+.nsearch { display: flex; align-items: center; gap: 8px; margin: 0 16px 6px; padding: 0 12px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-size: 14px; font-weight: 400; cursor: text; }
+.nsearch:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(12, 95, 90, .16); }
+.nsearch svg.ic { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.nsearch input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.nsearch input:focus, .nsearch input:focus-visible { box-shadow: none; outline: none; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 0 8px 10px; }
+.sheet-body::-webkit-scrollbar { display: none; }
+.nsec { margin: 12px 10px 4px; font-size: 10.5px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.nrow { position: relative; display: flex; align-items: center; border-radius: 14px; }
+.nrow:hover, .nrow.on { background: var(--soft); }
+.nrow.on::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 4px; border-radius: 0 4px 4px 0; background: var(--sel-bar); }
+.nrow-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 6px 8px 14px; border: 0; border-radius: 14px; background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.nrow-main .grow { flex: 1; min-width: 0; }
+.nrow-main .grow b, .nrow-main .grow > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nrow-main b { font-size: 14px; font-weight: 650; line-height: 1.3; }
+.nrow-main .small { font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.ncheck { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--brand-ink); }
+.ncheck svg.ic { width: 13px; height: 13px; stroke-width: 2.6; }
+.nmore { flex: none; width: 32px; height: 32px; margin-right: 4px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.nmore:hover, .nrow.open .nmore { background: var(--card); color: var(--ink); }
+.nmore svg.ic { width: 18px; height: 18px; stroke-width: 3.4; }
+.nmenu { position: absolute; right: 6px; top: calc(100% - 4px); z-index: 5; min-width: 196px; padding: 6px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 18px 36px -14px rgba(3, 26, 23, .5); display: flex; flex-direction: column; animation: oys-fade .12s ease-out; }
+.nmenu > * { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; }
+.nmenu > *:hover { background: var(--soft); }
+.nmenu svg.ic { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.nmenu .danger, .nmenu .danger svg.ic { color: var(--bad); }
+.ntoggle { position: relative; display: flex; align-items: center; gap: 12px; margin: 12px 4px 2px; padding: 11px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); font-size: 14px; font-weight: 400; cursor: pointer; }
+.ntoggle .grow { flex: 1; min-width: 0; }
+.ntoggle b { display: block; font-size: 13.5px; font-weight: 650; }
+.ntoggle .small { display: block; font-size: 11.5px; }
+.ntoggle input { position: absolute; width: 1px; height: 1px; padding: 0; margin: 0; opacity: 0; }
+.ntoggle i { flex: none; position: relative; width: 38px; height: 22px; border-radius: 999px; background: var(--line-strong); transition: background .15s ease; }
+.ntoggle i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .15s ease; }
+.ntoggle input:checked + i { background: var(--brand); }
+.ntoggle input:checked + i::after { transform: translateX(16px); }
+.ntoggle input:disabled + i { opacity: .55; }
+.ntoggle:has(input:disabled) { cursor: default; }
+.ntoggle input:focus-visible + i { outline: 2px solid var(--lime); outline-offset: 2px; }
+.nnone { margin: 16px 12px 4px; color: var(--muted); font-size: 13px; text-align: center; }
+.sheet-foot { padding: 10px 16px 14px; border-top: 1px solid var(--line); background: var(--bg); }
+button.btn.add-net { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.add-net svg.ic { width: 16px; height: 16px; }
+@keyframes oys-rise { from { transform: translateY(28px); opacity: .5; } to { transform: none; opacity: 1; } }
+@keyframes oys-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sheet, .scrim, .nmenu { animation: none; } .ntoggle i, .ntoggle i::after { transition: none; } }

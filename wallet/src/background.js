@@ -534,6 +534,7 @@ const uiActions = {
     const { s, address, l } = await current();
     const p = s.pending[id];
     if (!p || p.kind !== 'tx' || !address) return {};
+    if (p.payload.network !== l.network) return { quoteError: 'The wallet is on another network than this request.' };
     const n = netOf(l);
     let describe = null;
     try {
@@ -549,8 +550,14 @@ const uiActions = {
     const p = s.pending[id];
     if (!p) throw new Error('This request is no longer waiting.');
     let out;
+    // a transaction or a token is bound to the network the site asked on: if the wallet is on another one now, nothing
+    // is sent or added there (OYS-217). A request without a network (none should exist) is treated the same way.
+    const moved = (p.kind === 'tx' || p.kind === 'watch') && p.payload.network !== l.network;
     if (!approve) out = E.rejected();
-    else {
+    else if (moved) {
+      const was = networkByKey(p.payload.network, l.customNetworks, l.rpcOverrides);
+      out = E.internal(`The wallet changed network after this request (asked on ${was ? was.name : 'another network'}, now on ${netOf(l).name}). Nothing was sent: ask again from the site.`);
+    } else {
       if (!account) throw new Error('Unlock the wallet first.');
       try {
         if (p.kind === 'connect') {
@@ -721,7 +728,7 @@ async function handleRpc(msg, sender) {
       const w = params[0] && params[0].type ? params[0] : msg.params;
       if (!w || w.type !== 'ERC20' || !w.options) return E.unsupported('assets other than ERC-20 tokens');
       try {
-        return ask('watch', origin, tabId, msg.id, { token: await tokenInfo(n, w.options.address) });
+        return ask('watch', origin, tabId, msg.id, { token: await tokenInfo(n, w.options.address), network: n.key });
       } catch (e) {
         return E.params(e.message);
       }
@@ -761,6 +768,9 @@ async function handleRpc(msg, sender) {
     }
     case 'eth_sendTransaction': {
       if (!connected) return E.unauthorized();
+      // a site that names the chain of its transaction must name the one the wallet is on
+      const chainOfTx = params[0] && params[0].chainId != null ? Number(params[0].chainId) : null;
+      if (chainOfTx != null && chainOfTx !== n.id) return E.params(`The transaction is for chain ${chainOfTx}, but the wallet is on ${n.name} (${n.id}).`);
       if (address) {
         try {
           dappTx(params[0], address);
@@ -768,7 +778,10 @@ async function handleRpc(msg, sender) {
           return E.params(e.message);
         }
       }
-      return ask('tx', origin, tabId, msg.id, { tx: params[0] });
+      // the request keeps the network it was made on: it is shown and sent there, or not at all (seventh audit pass,
+      // 1 Dec 2026, OYS-217: a connected site could switch the wallet to another chain while the confirmation was open,
+      // and the transaction went out on that chain)
+      return ask('tx', origin, tabId, msg.id, { tx: params[0], network: n.key });
     }
     default:
       if (NEVER.has(method) || !READ_ONLY.test(method)) return E.unsupported(method);

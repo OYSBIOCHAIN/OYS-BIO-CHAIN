@@ -82,7 +82,7 @@ Foundry are needed.
 
 ## Security status
 
-Every change goes through an internal security review (revision 9.1 of 1 December 2026; a summary is on
+Every change goes through an internal security review (revision 9.2 of 1 December 2026; a summary is on
 [oys.bio/security](https://oys.bio/security)). It is not an independent audit. An independent review of the
 consensus patches, the EVM extension and the vesting contract is required before Network Launch. OysBio DeFi (the
 token exchange and the NFT market) runs on the Mainnet since 29 November 2026 on that internal review; its
