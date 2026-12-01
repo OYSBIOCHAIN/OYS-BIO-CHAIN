@@ -26,7 +26,7 @@ A block is final when it is **safe**: ask any node with `eth_getBlockByNumber("s
 | **Run a node** (full node, RPC node, validator) | [OYSBIOCHAIN/oys-bio](https://github.com/OYSBIOCHAIN/oys-bio): installation guide and source |
 | **Run your own explorer** | [OYSBIOCHAIN/OYS-BIO-Explorer](https://github.com/OYSBIOCHAIN/OYS-BIO-Explorer) |
 | **JavaScript / TypeScript SDK** | [`@oysbio/sdk` on npm](https://www.npmjs.com/package/@oysbio/sdk): `npm install @oysbio/sdk viem` ([guide](sdk/README.md)) |
-| **Browser wallet** | [wallet.oys.bio](https://wallet.oys.bio) (download and install steps), source in [OYSBIOCHAIN/OYS-BIO-Extension](https://github.com/OYSBIOCHAIN/OYS-BIO-Extension) |
+| **Browser wallet** | [wallet.oys.bio](https://wallet.oys.bio) (download and install steps), source in [OYSBIOCHAIN/OYS-BIO-EXTENSIONS](https://github.com/OYSBIOCHAIN/OYS-BIO-EXTENSIONS) |
 | **Add the network to a wallet** | RPC and chain ID in the table above, or "Add to wallet" on the [explorer](https://explorer.oys.bio) |
 | **Deploy a contract** | [developers/deploy.md](developers/deploy.md), or start from the Foundry template in [`templates/foundry/`](templates/foundry) |
 
