@@ -1,0 +1,717 @@
+diff --git a/cmd/geth/main.go b/cmd/geth/main.go
+index dffb5ebd4..7cd201123 100644
+--- a/cmd/geth/main.go
++++ b/cmd/geth/main.go
+@@ -349,7 +349,6 @@ func geth(ctx *cli.Context) error {
+ // it unlocks any requested accounts, and starts the RPC/IPC interfaces and the
+ // miner.
+ func startNode(ctx *cli.Context, stack *node.Node, backend ethapi.Backend, isConsole bool) {
+-	debug.Memsize.Add("node", stack)
+ 
+ 	// Start up the node itself
+ 	utils.StartNode(ctx, stack, isConsole)
+diff --git a/crypto/ecies/ecies.go b/crypto/ecies/ecies.go
+index 738bb8f58..ea329679c 100644
+--- a/crypto/ecies/ecies.go
++++ b/crypto/ecies/ecies.go
+@@ -122,6 +122,12 @@ func (prv *PrivateKey) GenerateShared(pub *PublicKey, skLen, macLen int) (sk []b
+ 	if prv.PublicKey.Curve != pub.Curve {
+ 		return nil, ErrInvalidCurve
+ 	}
++	// OysBio backport (upstream 46bee92, CVE-2026-26315): validate the peer point first.
++	if pub.X == nil || pub.Y == nil || pub.X.Sign() < 0 || pub.Y.Sign() < 0 ||
++		pub.X.Cmp(pub.Curve.Params().P) >= 0 || pub.Y.Cmp(pub.Curve.Params().P) >= 0 ||
++		!pub.Curve.IsOnCurve(pub.X, pub.Y) {
++		return nil, ErrInvalidPublicKey
++	}
+ 	if skLen+macLen > MaxSharedKeyLength(pub) {
+ 		return nil, ErrSharedKeyTooBig
+ 	}
+@@ -285,7 +291,8 @@ func (prv *PrivateKey) Decrypt(c, s1, s2 []byte) (m []byte, err error) {
+ 	switch c[0] {
+ 	case 2, 3, 4:
+ 		rLen = (prv.PublicKey.Curve.Params().BitSize + 7) / 4
+-		if len(c) < (rLen + hLen + 1) {
++		// OysBio backport (upstream 638741b, CVE-2026-22862): require room for the IV.
++		if len(c) < (rLen + hLen + params.BlockSize) {
+ 			return nil, ErrInvalidMessage
+ 		}
+ 	default:
+diff --git a/crypto/ecies/oysbio_security_test.go b/crypto/ecies/oysbio_security_test.go
+new file mode 100644
+index 000000000..50dd9e7f3
+--- /dev/null
++++ b/crypto/ecies/oysbio_security_test.go
+@@ -0,0 +1,78 @@
++// Copyright 2026 OysBio Chain contributors
++// This file is part of the go-ethereum library, under the GNU LGPL v3 (see COPYING.LESSER).
++
++package ecies
++
++import (
++	"crypto/elliptic"
++	"crypto/rand"
++	"math/big"
++	"testing"
++)
++
++// TestDecryptShortCiphertext reproduces CVE-2026-22862: an attacker who knows the victim's
++// public key (its enode) can build a message with a valid MAC whose encrypted part is shorter
++// than one AES block. Before the fix, Decrypt passed the length check and symDecrypt panicked,
++// crashing the node during the RLPx handshake.
++func TestDecryptShortCiphertext(t *testing.T) {
++	victim, err := GenerateKey(rand.Reader, DefaultCurve, nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	params, err := pubkeyParams(&victim.PublicKey)
++	if err != nil {
++		t.Fatal(err)
++	}
++	attacker, err := GenerateKey(rand.Reader, DefaultCurve, nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	z, err := attacker.GenerateShared(&victim.PublicKey, params.KeyLen, params.KeyLen)
++	if err != nil {
++		t.Fatal(err)
++	}
++	_, km := deriveKeys(params.Hash(), z, nil, params.KeyLen)
++	rb := elliptic.Marshal(DefaultCurve, attacker.PublicKey.X, attacker.PublicKey.Y)
++
++	for n := 1; n < params.BlockSize; n++ {
++		em := make([]byte, n)
++		tag := messageTag(params.Hash, km, em, nil)
++		ct := append(append(append([]byte{}, rb...), em...), tag...)
++		func() {
++			defer func() {
++				if r := recover(); r != nil {
++					t.Fatalf("Decrypt panicked on a %d-byte ciphertext: %v", n, r)
++				}
++			}()
++			if _, err := victim.Decrypt(ct, nil, nil); err != ErrInvalidMessage {
++				t.Fatalf("%d-byte ciphertext: got error %v, want %v", n, err, ErrInvalidMessage)
++			}
++		}()
++	}
++}
++
++// TestGenerateSharedRejectsInvalidPoints covers CVE-2026-26315: ECDH must refuse points that
++// are not on the curve or that use coordinates outside the field.
++func TestGenerateSharedRejectsInvalidPoints(t *testing.T) {
++	prv, err := GenerateKey(rand.Reader, DefaultCurve, nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	p := DefaultCurve.Params().P
++	good := prv.PublicKey
++	cases := map[string]*PublicKey{
++		"off curve":     {Curve: DefaultCurve, X: new(big.Int).Set(good.X), Y: new(big.Int).Add(good.Y, big.NewInt(1)), Params: good.Params},
++		"x plus P":      {Curve: DefaultCurve, X: new(big.Int).Add(good.X, p), Y: new(big.Int).Set(good.Y), Params: good.Params},
++		"y plus P":      {Curve: DefaultCurve, X: new(big.Int).Set(good.X), Y: new(big.Int).Add(good.Y, p), Params: good.Params},
++		"nil x":         {Curve: DefaultCurve, X: nil, Y: new(big.Int).Set(good.Y), Params: good.Params},
++		"negative y":    {Curve: DefaultCurve, X: new(big.Int).Set(good.X), Y: new(big.Int).Neg(good.Y), Params: good.Params},
++	}
++	for name, pub := range cases {
++		if _, err := prv.GenerateShared(pub, 16, 16); err != ErrInvalidPublicKey {
++			t.Errorf("%s: got %v, want %v", name, err, ErrInvalidPublicKey)
++		}
++	}
++	if _, err := prv.GenerateShared(&good, 16, 16); err != nil {
++		t.Fatalf("valid point rejected: %v", err)
++	}
++}
+diff --git a/crypto/secp256k1/curve.go b/crypto/secp256k1/curve.go
+index 9b26ab292..eaf88c08e 100644
+--- a/crypto/secp256k1/curve.go
++++ b/crypto/secp256k1/curve.go
+@@ -92,6 +92,10 @@ func (BitCurve *BitCurve) Params() *elliptic.CurveParams {
+ 
+ // IsOnCurve returns true if the given (x,y) lies on the BitCurve.
+ func (BitCurve *BitCurve) IsOnCurve(x, y *big.Int) bool {
++	// OysBio backport (upstream 895a859, CVE-2026-26314): coordinates must be below P.
++	if x.Sign() < 0 || y.Sign() < 0 || x.Cmp(BitCurve.P) >= 0 || y.Cmp(BitCurve.P) >= 0 {
++		return false
++	}
+ 	// y² = x³ + b
+ 	y2 := new(big.Int).Mul(y, y) //y²
+ 	y2.Mod(y2, BitCurve.P)       //y²%P
+diff --git a/crypto/secp256k1/ext.h b/crypto/secp256k1/ext.h
+index e422fe4b4..33a2649dd 100644
+--- a/crypto/secp256k1/ext.h
++++ b/crypto/secp256k1/ext.h
+@@ -109,8 +109,10 @@ int secp256k1_ext_scalar_mul(const secp256k1_context* ctx, unsigned char *point,
+ 	ARG_CHECK(scalar != NULL);
+ 	(void)ctx;
+ 
+-	secp256k1_fe_set_b32(&feX, point);
+-	secp256k1_fe_set_b32(&feY, point+32);
++	/* OysBio backport (upstream 895a859, CVE-2026-26314): reject coordinates >= P. */
++	if (!secp256k1_fe_set_b32(&feX, point) || !secp256k1_fe_set_b32(&feY, point+32)) {
++		return 0;
++	}
+ 	secp256k1_ge_set_xy(&ge, &feX, &feY);
+ 	secp256k1_scalar_set_b32(&s, scalar, &overflow);
+ 	if (overflow || secp256k1_scalar_is_zero(&s)) {
+diff --git a/eth/protocols/eth/dispatcher.go b/eth/protocols/eth/dispatcher.go
+index ae98820cd..d15383acd 100644
+--- a/eth/protocols/eth/dispatcher.go
++++ b/eth/protocols/eth/dispatcher.go
+@@ -195,11 +195,14 @@ func (p *Peer) dispatcher() {
+ 			req.Sent = time.Now()
+ 
+ 			requestTracker.Track(p.id, p.version, req.code, req.want, req.id)
++			p.expect(req.id, req.want, requestLimit(req.data)) // OysBio: before sending
+ 			err := p2p.Send(p.rw, req.code, req.data)
+ 			reqOp.fail <- err
+ 
+ 			if err == nil {
+ 				pending[req.id] = req
++			} else {
++				p.unexpect(req.id)
+ 			}
+ 
+ 		case cancelOp := <-p.reqCancel:
+@@ -212,6 +215,7 @@ func (p *Peer) dispatcher() {
+ 			}
+ 			// Stop tracking the request
+ 			delete(pending, cancelOp.id)
++			p.unexpect(cancelOp.id)
+ 			cancelOp.fail <- nil
+ 
+ 		case resOp := <-p.resDispatch:
+@@ -244,6 +248,7 @@ func (p *Peer) dispatcher() {
+ 
+ 				// Stop tracking the request, the response dispatcher will deliver
+ 				delete(pending, res.id)
++				p.unexpect(res.id)
+ 			}
+ 
+ 		case <-p.term:
+diff --git a/eth/protocols/eth/handler.go b/eth/protocols/eth/handler.go
+index 2d69ecdc8..c1aba84b7 100644
+--- a/eth/protocols/eth/handler.go
++++ b/eth/protocols/eth/handler.go
+@@ -190,6 +190,18 @@ func handleMessage(backend Backend, peer *Peer) error {
+ 	}
+ 	defer msg.Discard()
+ 
++	// OysBio: check responses against in-flight requests before decoding them (screen.go).
++	switch msg.Code {
++	case BlockHeadersMsg, BlockBodiesMsg, ReceiptsMsg:
++		ok, err := peer.screenResponse(&msg)
++		if err != nil {
++			return err
++		}
++		if !ok {
++			return nil // answers no in-flight request: drop it undecoded
++		}
++	}
++
+ 	var handlers = eth68
+ 
+ 	// Track the amount of time it takes to serve the request and run the handler
+diff --git a/eth/protocols/eth/peer.go b/eth/protocols/eth/peer.go
+index ffd78b059..e6cb64e61 100644
+--- a/eth/protocols/eth/peer.go
++++ b/eth/protocols/eth/peer.go
+@@ -90,6 +90,10 @@ type Peer struct {
+ 
+ 	term chan struct{} // Termination channel to stop the broadcasters
+ 	lock sync.RWMutex  // Mutex protecting the internal fields
++
++	// OysBio: in-flight requests, checked before responses are decoded (screen.go)
++	expected   map[uint64]expectation
++	expectLock sync.Mutex
+ }
+ 
+ // NewPeer creates a wrapper for a network connection and negotiated  protocol
+@@ -111,6 +115,7 @@ func NewPeer(version uint, p *p2p.Peer, rw p2p.MsgReadWriter, txpool TxPool) *Pe
+ 		resDispatch:     make(chan *response),
+ 		txpool:          txpool,
+ 		term:            make(chan struct{}),
++		expected:        make(map[uint64]expectation),
+ 	}
+ 	// Start up all the broadcasters
+ 	go peer.broadcastBlocks()
+diff --git a/eth/protocols/eth/screen.go b/eth/protocols/eth/screen.go
+new file mode 100644
+index 000000000..0a20e6eff
+--- /dev/null
++++ b/eth/protocols/eth/screen.go
+@@ -0,0 +1,113 @@
++// Copyright 2026 OysBio Chain contributors
++// This file is part of the go-ethereum library, under the GNU LGPL v3 (see COPYING.LESSER).
++
++package eth
++
++// OysBio hardening against memory-exhaustion through response messages
++// (CVE-2026-26313 / GHSA-689v-6xwf-5jf3 class). Geth before 1.17.0 decodes every
++// BlockHeaders, BlockBodies and Receipts message in full before checking that it answers a
++// request the node actually made. A peer could therefore send unsolicited responses that
++// expand into large in-memory structures. Upstream geth 1.17.0 fixes this by delaying
++// decoding (rlp.RawList, #33835); that refactor does not fit this version, so the node now:
++//
++//   - records every in-flight request (ID, expected response code, number of items asked
++//     for) before the request is sent;
++//   - reads the request ID and counts the top-level items of a response straight from the
++//     RLP bytes, without decoding them;
++//   - drops responses that match no in-flight request (as the dispatcher already did, but now
++//     before decoding), and disconnects peers that answer with more items than requested.
++
++import (
++	"bytes"
++	"errors"
++	"fmt"
++	"io"
++
++	"github.com/ethereum/go-ethereum/p2p"
++	"github.com/ethereum/go-ethereum/rlp"
++)
++
++// errTooManyItems is returned when a response holds more items than the request asked for.
++var errTooManyItems = errors.New("response holds more items than requested")
++
++// maxScreenedItems caps the item limit derived from a header request.
++const maxScreenedItems = 1 << 16
++
++// expectation describes one in-flight request.
++type expectation struct {
++	want  uint64 // message code of the expected response
++	limit int    // maximum number of items in the response, -1 for no limit
++}
++
++// requestLimit returns how many items a response to the given request packet may hold.
++func requestLimit(data interface{}) int {
++	switch p := data.(type) {
++	case *GetBlockHeadersPacket:
++		if p.GetBlockHeadersRequest == nil || p.Amount > maxScreenedItems {
++			return maxScreenedItems
++		}
++		return int(p.Amount)
++	case *GetBlockBodiesPacket:
++		return len(p.GetBlockBodiesRequest)
++	case *GetReceiptsPacket:
++		return len(p.GetReceiptsRequest)
++	}
++	return -1
++}
++
++// expect starts tracking a request. It must be called before the request is sent, so that a
++// fast reply always finds its entry.
++func (p *Peer) expect(id uint64, want uint64, limit int) {
++	p.expectLock.Lock()
++	p.expected[id] = expectation{want: want, limit: limit}
++	p.expectLock.Unlock()
++}
++
++// unexpect stops tracking a request (answered, cancelled or never sent).
++func (p *Peer) unexpect(id uint64) {
++	p.expectLock.Lock()
++	delete(p.expected, id)
++	p.expectLock.Unlock()
++}
++
++// screenResponse checks a response message before it is decoded. It returns false (and no
++// error) for responses that answer no in-flight request: these are dropped silently, the same
++// way the dispatcher treats dangling responses. It returns an error, which disconnects the
++// peer, for malformed messages and for responses with more items than were requested. On
++// success the message payload is replaced by an in-memory copy, ready for decoding.
++func (p *Peer) screenResponse(msg *p2p.Msg) (bool, error) {
++	data := make([]byte, msg.Size)
++	if _, err := io.ReadFull(msg.Payload, data); err != nil {
++		return false, fmt.Errorf("%w: message %#02x: %v", errDecode, msg.Code, err)
++	}
++	msg.Payload = bytes.NewReader(data)
++
++	content, _, err := rlp.SplitList(data)
++	if err != nil {
++		return false, fmt.Errorf("%w: message %#02x: %v", errDecode, msg.Code, err)
++	}
++	id, rest, err := rlp.SplitUint64(content)
++	if err != nil {
++		return false, fmt.Errorf("%w: message %#02x request id: %v", errDecode, msg.Code, err)
++	}
++	p.expectLock.Lock()
++	exp, ok := p.expected[id]
++	p.expectLock.Unlock()
++	if !ok || exp.want != msg.Code {
++		return false, nil
++	}
++	if exp.limit >= 0 {
++		items, _, err := rlp.SplitList(rest)
++		if err != nil {
++			return false, fmt.Errorf("%w: message %#02x items: %v", errDecode, msg.Code, err)
++		}
++		n, err := rlp.CountValues(items)
++		if err != nil {
++			return false, fmt.Errorf("%w: message %#02x items: %v", errDecode, msg.Code, err)
++		}
++		if n > exp.limit {
++			return false, fmt.Errorf("%w: message %#02x has %d items, %d requested", errTooManyItems, msg.Code, n, exp.limit)
++		}
++	}
++	return true, nil
++}
+diff --git a/eth/protocols/eth/screen_test.go b/eth/protocols/eth/screen_test.go
+new file mode 100644
+index 000000000..885ead86e
+--- /dev/null
++++ b/eth/protocols/eth/screen_test.go
+@@ -0,0 +1,95 @@
++// Copyright 2026 OysBio Chain contributors
++// This file is part of the go-ethereum library, under the GNU LGPL v3 (see COPYING.LESSER).
++
++package eth
++
++import (
++	"bytes"
++	"errors"
++	"testing"
++
++	"github.com/ethereum/go-ethereum/core/types"
++	"github.com/ethereum/go-ethereum/p2p"
++	"github.com/ethereum/go-ethereum/rlp"
++)
++
++func screenMsg(t *testing.T, code uint64, packet interface{}) p2p.Msg {
++	t.Helper()
++	b, err := rlp.EncodeToBytes(packet)
++	if err != nil {
++		t.Fatal(err)
++	}
++	return p2p.Msg{Code: code, Size: uint32(len(b)), Payload: bytes.NewReader(b)}
++}
++
++func TestScreenResponse(t *testing.T) {
++	headers := func(n int) BlockHeadersRequest {
++		hs := make(BlockHeadersRequest, n)
++		for i := range hs {
++			hs[i] = &types.Header{}
++		}
++		return hs
++	}
++	p := &Peer{expected: make(map[uint64]expectation)}
++
++	// Unsolicited: no request with this ID is in flight, the message is dropped undecoded.
++	msg := screenMsg(t, BlockHeadersMsg, &BlockHeadersPacket{RequestId: 7, BlockHeadersRequest: headers(3)})
++	if ok, err := p.screenResponse(&msg); ok || err != nil {
++		t.Fatalf("unsolicited response: ok=%v err=%v, want dropped", ok, err)
++	}
++
++	// Answer to an in-flight request within the limit: accepted and still decodable.
++	p.expect(7, BlockHeadersMsg, 3)
++	msg = screenMsg(t, BlockHeadersMsg, &BlockHeadersPacket{RequestId: 7, BlockHeadersRequest: headers(3)})
++	if ok, err := p.screenResponse(&msg); !ok || err != nil {
++		t.Fatalf("expected response: ok=%v err=%v", ok, err)
++	}
++	var res BlockHeadersPacket
++	if err := msg.Decode(&res); err != nil || res.RequestId != 7 || len(res.BlockHeadersRequest) != 3 {
++		t.Fatalf("payload not decodable after screening: err=%v id=%d n=%d", err, res.RequestId, len(res.BlockHeadersRequest))
++	}
++
++	// Wrong response type for that ID: dropped.
++	msg = screenMsg(t, ReceiptsMsg, &ReceiptsPacket{RequestId: 7})
++	if ok, err := p.screenResponse(&msg); ok || err != nil {
++		t.Fatalf("mismatched response type: ok=%v err=%v, want dropped", ok, err)
++	}
++
++	// More items than requested: peer is disconnected.
++	msg = screenMsg(t, BlockHeadersMsg, &BlockHeadersPacket{RequestId: 7, BlockHeadersRequest: headers(4)})
++	if _, err := p.screenResponse(&msg); !errors.Is(err, errTooManyItems) {
++		t.Fatalf("oversized response: err=%v, want %v", err, errTooManyItems)
++	}
++
++	// Malformed RLP: peer is disconnected.
++	bad := []byte{0xc5, 0x07}
++	msg = p2p.Msg{Code: BlockHeadersMsg, Size: uint32(len(bad)), Payload: bytes.NewReader(bad)}
++	if _, err := p.screenResponse(&msg); !errors.Is(err, errDecode) {
++		t.Fatalf("malformed response: err=%v, want %v", err, errDecode)
++	}
++
++	// Request finished: later responses with that ID are dropped again.
++	p.unexpect(7)
++	msg = screenMsg(t, BlockHeadersMsg, &BlockHeadersPacket{RequestId: 7, BlockHeadersRequest: headers(1)})
++	if ok, err := p.screenResponse(&msg); ok || err != nil {
++		t.Fatalf("late response: ok=%v err=%v, want dropped", ok, err)
++	}
++}
++
++func TestRequestLimit(t *testing.T) {
++	if n := requestLimit(&GetBlockHeadersPacket{GetBlockHeadersRequest: &GetBlockHeadersRequest{Amount: 192}}); n != 192 {
++		t.Fatalf("headers limit %d", n)
++	}
++	if n := requestLimit(&GetBlockHeadersPacket{GetBlockHeadersRequest: &GetBlockHeadersRequest{Amount: 1 << 40}}); n != maxScreenedItems {
++		t.Fatalf("huge headers limit %d", n)
++	}
++	if n := requestLimit(&GetBlockBodiesPacket{GetBlockBodiesRequest: make(GetBlockBodiesRequest, 5)}); n != 5 {
++		t.Fatalf("bodies limit %d", n)
++	}
++	if n := requestLimit(&GetReceiptsPacket{GetReceiptsRequest: make(GetReceiptsRequest, 9)}); n != 9 {
++		t.Fatalf("receipts limit %d", n)
++	}
++	if n := requestLimit("other"); n != -1 {
++		t.Fatalf("unknown request limit %d", n)
++	}
++}
+diff --git a/go.mod b/go.mod
+index 7a54b1ff7..912290962 100644
+--- a/go.mod
++++ b/go.mod
+@@ -1,6 +1,6 @@
+ module github.com/ethereum/go-ethereum
+ 
+-go 1.20
++go 1.25.0
+ 
+ require (
+ 	github.com/Azure/azure-sdk-for-go/sdk/storage/azblob v1.2.0
+@@ -29,12 +29,12 @@ require (
+ 	github.com/gballet/go-libpcsclite v0.0.0-20190607065134-2772fd86a8ff
+ 	github.com/gballet/go-verkle v0.1.1-0.20231031103413-a67434b50f46
+ 	github.com/gofrs/flock v0.8.1
+-	github.com/golang-jwt/jwt/v4 v4.5.0
++	github.com/golang-jwt/jwt/v4 v4.5.2
+ 	github.com/golang/protobuf v1.5.3
+ 	github.com/golang/snappy v0.0.5-0.20220116011046-fa5810519dcb
+ 	github.com/google/gofuzz v1.2.0
+ 	github.com/google/uuid v1.3.0
+-	github.com/gorilla/websocket v1.4.2
++	github.com/gorilla/websocket v1.5.3
+ 	github.com/graph-gophers/graphql-go v1.3.0
+ 	github.com/hashicorp/go-bexpr v0.1.10
+ 	github.com/holiman/billy v0.0.0-20240216141850-2abb0c79d3c4
+@@ -63,13 +63,13 @@ require (
+ 	github.com/tyler-smith/go-bip39 v1.1.0
+ 	github.com/urfave/cli/v2 v2.25.7
+ 	go.uber.org/automaxprocs v1.5.2
+-	golang.org/x/crypto v0.17.0
++	golang.org/x/crypto v0.53.0
+ 	golang.org/x/exp v0.0.0-20231110203233-9a3e6036ecaa
+-	golang.org/x/sync v0.5.0
+-	golang.org/x/sys v0.16.0
+-	golang.org/x/text v0.14.0
++	golang.org/x/sync v0.21.0
++	golang.org/x/sys v0.46.0
++	golang.org/x/text v0.39.0
+ 	golang.org/x/time v0.3.0
+-	golang.org/x/tools v0.15.0
++	golang.org/x/tools v0.47.0
+ 	gopkg.in/natefinch/lumberjack.v2 v2.0.0
+ 	gopkg.in/yaml.v3 v3.0.1
+ )
+@@ -106,7 +106,7 @@ require (
+ 	github.com/go-sourcemap/sourcemap v2.1.3+incompatible // indirect
+ 	github.com/goccy/go-json v0.10.2 // indirect
+ 	github.com/gogo/protobuf v1.3.2 // indirect
+-	github.com/google/go-cmp v0.5.9 // indirect
++	github.com/google/go-cmp v0.6.0 // indirect
+ 	github.com/google/go-querystring v1.1.0 // indirect
+ 	github.com/google/pprof v0.0.0-20230207041349-798e818bf904 // indirect
+ 	github.com/hashicorp/go-cleanhttp v0.5.2 // indirect
+@@ -114,7 +114,7 @@ require (
+ 	github.com/influxdata/line-protocol v0.0.0-20200327222509-2487e7298839 // indirect
+ 	github.com/jmespath/go-jmespath v0.4.0 // indirect
+ 	github.com/kilic/bls12-381 v0.1.0 // indirect
+-	github.com/klauspost/compress v1.15.15 // indirect
++	github.com/klauspost/compress v1.20.2 // indirect
+ 	github.com/klauspost/cpuid/v2 v2.0.9 // indirect
+ 	github.com/kr/pretty v0.3.1 // indirect
+ 	github.com/kr/text v0.2.0 // indirect
+@@ -135,11 +135,12 @@ require (
+ 	github.com/rivo/uniseg v0.2.0 // indirect
+ 	github.com/rogpeppe/go-internal v1.9.0 // indirect
+ 	github.com/russross/blackfriday/v2 v2.1.0 // indirect
++	github.com/stretchr/objx v0.5.0 // indirect
+ 	github.com/tklauser/go-sysconf v0.3.12 // indirect
+ 	github.com/tklauser/numcpus v0.6.1 // indirect
+ 	github.com/xrash/smetrics v0.0.0-20201216005158-039620a65673 // indirect
+-	golang.org/x/mod v0.14.0 // indirect
+-	golang.org/x/net v0.18.0 // indirect
++	golang.org/x/mod v0.37.0 // indirect
++	golang.org/x/net v0.56.0 // indirect
+ 	google.golang.org/protobuf v1.27.1 // indirect
+ 	gopkg.in/yaml.v2 v2.4.0 // indirect
+ 	rsc.io/tmplfunc v0.0.3 // indirect
+diff --git a/go.sum b/go.sum
+index bb4ded5c2..c5a2d1115 100644
+--- a/go.sum
++++ b/go.sum
+@@ -99,6 +99,8 @@ github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
+ github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=
+ github.com/bits-and-blooms/bitset v1.10.0 h1:ePXTeiPEazB5+opbv5fr8umg2R/1NlzgDsyepwsSr88=
+ github.com/bits-and-blooms/bitset v1.10.0/go.mod h1:7hO7Gc7Pp1vODcmWvKMRA9BNmbv6a/7QIWpPxHddWR8=
++github.com/bits-and-blooms/bitset v1.20.0 h1:2F+rfL86jE2d/bmw7OhqUg2Sj/1rURkBn3MdfoPyRVU=
++github.com/bits-and-blooms/bitset v1.20.0/go.mod h1:7hO7Gc7Pp1vODcmWvKMRA9BNmbv6a/7QIWpPxHddWR8=
+ github.com/btcsuite/btcd/btcec/v2 v2.2.0 h1:fzn1qaOt32TuLjFlkzYSsBC35Q3KUjT1SwPxiMSCF5k=
+ github.com/btcsuite/btcd/btcec/v2 v2.2.0/go.mod h1:U7MHm051Al6XmscBQ0BoNydpOTsFAn707034b5nY8zU=
+ github.com/btcsuite/btcd/chaincfg/chainhash v1.0.1 h1:q0rUy8C/TYNBQS1+CGKw68tLOFYSNEs0TFnxxnS9+4U=
+@@ -137,8 +139,12 @@ github.com/cockroachdb/tokenbucket v0.0.0-20230807174530-cc333fc44b06/go.mod h1:
+ github.com/codegangsta/inject v0.0.0-20150114235600-33e0aa1cb7c0/go.mod h1:4Zcjuz89kmFXt9morQgcfYZAYZ5n8WHjt81YYWIwtTM=
+ github.com/consensys/bavard v0.1.13 h1:oLhMLOFGTLdlda/kma4VOJazblc7IM5y5QPd2A/YjhQ=
+ github.com/consensys/bavard v0.1.13/go.mod h1:9ItSMtA/dXMAiL7BG6bqW2m3NdSEObYWoH223nGHukI=
++github.com/consensys/bavard v0.1.31-0.20250406004941-2db259e4b582 h1:dTlIwEdFQmldzFf5F6bbTcYWhvnAgZai2g8eq3Wwxqg=
++github.com/consensys/bavard v0.1.31-0.20250406004941-2db259e4b582/go.mod h1:k/zVjHHC4B+PQy1Pg7fgvG3ALicQw540Crag8qx+dZs=
+ github.com/consensys/gnark-crypto v0.12.1 h1:lHH39WuuFgVHONRl3J0LRBtuYdQTumFSDtJF7HpyG8M=
+ github.com/consensys/gnark-crypto v0.12.1/go.mod h1:v2Gy7L/4ZRosZ7Ivs+9SfUDr0f5UlG+EM5t7MPHiLuY=
++github.com/consensys/gnark-crypto v0.18.1 h1:RyLV6UhPRoYYzaFnPQA4qK3DyuDgkTgskDdoGqFt3fI=
++github.com/consensys/gnark-crypto v0.18.1/go.mod h1:L3mXGFTe1ZN+RSJ+CLjUt9x7PNdx8ubaYfDROyp2Z8c=
+ github.com/coreos/etcd v3.3.10+incompatible/go.mod h1:uF7uidLiAD3TWHmW31ZFd/JWoc32PjwdhPthX9715RE=
+ github.com/coreos/go-etcd v2.0.0+incompatible/go.mod h1:Jez6KQU2B/sWsbdaef3ED8NzMklzPG4d5KIOhIy30Tk=
+ github.com/coreos/go-semver v0.2.0/go.mod h1:nnelYz7RCh+5ahJtPPxZlU+153eP4D4r3EedlOD2RNk=
+@@ -247,6 +253,8 @@ github.com/gogo/protobuf v1.3.2/go.mod h1:P1XiOD3dCwIKUDQYPy72D8LYyHL2YPYrpS2s69
+ github.com/gogo/status v1.1.0/go.mod h1:BFv9nrluPLmrS0EmGVvLaPNmRosr9KapBYd5/hpY1WM=
+ github.com/golang-jwt/jwt/v4 v4.5.0 h1:7cYmW1XlMY7h7ii7UhUyChSgS5wUJEnm9uZVTGqOWzg=
+ github.com/golang-jwt/jwt/v4 v4.5.0/go.mod h1:m21LjoU+eqJr34lmDMbreY2eSTRJ1cv77w39/MY0Ch0=
++github.com/golang-jwt/jwt/v4 v4.5.2 h1:YtQM7lnr8iZ+j5q71MGKkNw9Mn7AjHM68uc9g5fXeUI=
++github.com/golang-jwt/jwt/v4 v4.5.2/go.mod h1:m21LjoU+eqJr34lmDMbreY2eSTRJ1cv77w39/MY0Ch0=
+ github.com/golang/glog v0.0.0-20160126235308-23def4e6c14b/go.mod h1:SBH7ygxi8pfUlaOkMMuAQtPIUF8ecWP5IEl/CR7VP2Q=
+ github.com/golang/groupcache v0.0.0-20190702054246-869f871628b6/go.mod h1:cIg4eruTrX1D+g88fzRXU5OdNfaM+9IcxsU14FzY7Hc=
+ github.com/golang/groupcache v0.0.0-20191227052852-215e87163ea7/go.mod h1:cIg4eruTrX1D+g88fzRXU5OdNfaM+9IcxsU14FzY7Hc=
+@@ -296,6 +304,8 @@ github.com/google/go-cmp v0.5.5/go.mod h1:v8dTdLbMG2kIc/vJvl+f65V22dbkXbowE6jgT/
+ github.com/google/go-cmp v0.5.8/go.mod h1:17dUlkBOakJ0+DkrSSNjCkIjxS6bF9zb3elmeNGIjoY=
+ github.com/google/go-cmp v0.5.9 h1:O2Tfq5qg4qc4AmwVlvv0oLiVAGB7enBSJ2x2DqQFi38=
+ github.com/google/go-cmp v0.5.9/go.mod h1:17dUlkBOakJ0+DkrSSNjCkIjxS6bF9zb3elmeNGIjoY=
++github.com/google/go-cmp v0.6.0 h1:ofyhxvXcZhMsU5ulbFiLKl/XBFqE1GSq7atu8tAmTRI=
++github.com/google/go-cmp v0.6.0/go.mod h1:17dUlkBOakJ0+DkrSSNjCkIjxS6bF9zb3elmeNGIjoY=
+ github.com/google/go-querystring v1.0.0/go.mod h1:odCYkC5MyYFN7vkCjXpyrEuKhc/BUO6wN/zVPAxq5ck=
+ github.com/google/go-querystring v1.1.0 h1:AnCroh3fv4ZBgVIf1Iwtovgjaw/GiKJo8M8yD/fhyJ8=
+ github.com/google/go-querystring v1.1.0/go.mod h1:Kcdr2DB4koayq7X8pmAG4sNG59So17icRSOU623lUBU=
+@@ -324,6 +334,8 @@ github.com/gorilla/mux v1.8.0/go.mod h1:DVbg23sWSpFRCP0SfiEN6jmj59UnW/n46BH5rLB7
+ github.com/gorilla/websocket v1.4.0/go.mod h1:E7qHFY5m1UJ88s3WnNqhKjPHQ0heANvMoAMk2YaljkQ=
+ github.com/gorilla/websocket v1.4.2 h1:+/TMaTYc4QFitKJxsQ7Yye35DkWvkdLcvGKqM+x0Ufc=
+ github.com/gorilla/websocket v1.4.2/go.mod h1:YR8l580nyteQvAITg2hZ9XVh4b55+EU/adAjf1fMHhE=
++github.com/gorilla/websocket v1.5.3 h1:saDtZ6Pbx/0u+bgYQ3q96pZgCzfhKXGPqt7kZ72aNNg=
++github.com/gorilla/websocket v1.5.3/go.mod h1:YR8l580nyteQvAITg2hZ9XVh4b55+EU/adAjf1fMHhE=
+ github.com/graph-gophers/graphql-go v1.3.0 h1:Eb9x/q6MFpCLz7jBCiP/WTxjSDrYLR1QY41SORZyNJ0=
+ github.com/graph-gophers/graphql-go v1.3.0/go.mod h1:9CQHMSxwO4MprSdzoIEobiHpoLtHm77vfxsvsIN5Vuc=
+ github.com/hashicorp/go-bexpr v0.1.10 h1:9kuI5PFotCboP3dkDYFr/wi0gg0QVbSNz5oFRpxn4uE=
+@@ -400,6 +412,8 @@ github.com/klauspost/compress v1.8.2/go.mod h1:RyIbtBH6LamlWaDj8nUwkbUhJ87Yi3uG0
+ github.com/klauspost/compress v1.9.0/go.mod h1:RyIbtBH6LamlWaDj8nUwkbUhJ87Yi3uG0guNDohfE1A=
+ github.com/klauspost/compress v1.15.15 h1:EF27CXIuDsYJ6mmvtBRlEuB2UVOqHG1tAXgZ7yIO+lw=
+ github.com/klauspost/compress v1.15.15/go.mod h1:ZcK2JAFqKOpnBlxcLsJzYfrS9X1akm9fHZNnD9+Vo/4=
++github.com/klauspost/compress v1.20.2 h1:v5tiZvm1KGLyg5d5oXdXe3lsSPrbEUiKoXGia//I7Qo=
++github.com/klauspost/compress v1.20.2/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
+ github.com/klauspost/cpuid v1.2.1/go.mod h1:Pj4uuM528wm8OyEC2QMXAi2YiTZ96dNQPGgoMS4s3ek=
+ github.com/klauspost/cpuid/v2 v2.0.4/go.mod h1:FInQzS24/EEf25PyTYn52gqo7WaD8xa0213Md/qVLRg=
+ github.com/klauspost/cpuid/v2 v2.0.9 h1:lgaqFMSdTdQYdZ04uHyN2d/eKdOMyi2YLSvlQIBFYa4=
+@@ -422,6 +436,7 @@ github.com/labstack/echo/v4 v4.1.11/go.mod h1:i541M3Fj6f76NZtHSj7TXnyM8n2gaodfvf
+ github.com/labstack/echo/v4 v4.2.1/go.mod h1:AA49e0DZ8kk5jTOOCKNuPR6oTnBS0dYiM4FW1e6jwpg=
+ github.com/labstack/gommon v0.3.0/go.mod h1:MULnywXg0yavhxWKc+lOruYdAhDwPK9wf0OL7NoOu+k=
+ github.com/leanovate/gopter v0.2.9 h1:fQjYxZaynp97ozCzfOyOuAGOU4aU/z37zf/tOujFk7c=
++github.com/leanovate/gopter v0.2.11 h1:vRjThO1EKPb/1NsDXuDrzldR28RLkBflWYcU9CvzWu4=
+ github.com/magiconair/properties v1.8.0/go.mod h1:PppfXfuXeibc/6YijjN8zIbojt8czPbwD3XqdrwzmxQ=
+ github.com/mailru/easyjson v0.0.0-20190614124828-94de47d64c63/go.mod h1:C1wdFJiN94OJF2b5HbByQZoLdCWB1Yqtg26g4irojpc=
+ github.com/mailru/easyjson v0.0.0-20190626092158-b2ccc519800e/go.mod h1:C1wdFJiN94OJF2b5HbByQZoLdCWB1Yqtg26g4irojpc=
+@@ -563,13 +578,20 @@ github.com/status-im/keycard-go v0.2.0 h1:QDLFswOQu1r5jsycloeQh3bVU8n/NatHHaZobt
+ github.com/status-im/keycard-go v0.2.0/go.mod h1:wlp8ZLbsmrF6g6WjugPAx+IzoLrkdf9+mHxBEeo3Hbg=
+ github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
+ github.com/stretchr/objx v0.1.1/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
++github.com/stretchr/objx v0.4.0/go.mod h1:YvHI0jy2hoMjB+UWwv71VJQ9isScKT/TqJzVSSt89Yw=
++github.com/stretchr/objx v0.5.0 h1:1zr/of2m5FGMsad5YfcqgdqdWrIhu+EBEJRhR1U7z/c=
++github.com/stretchr/objx v0.5.0/go.mod h1:Yh+to48EsGEfYuaHDzXPcE3xhTkx73EhmCGUpEOglKo=
+ github.com/stretchr/testify v1.2.2/go.mod h1:a8OnRcib4nhh0OaRAV+Yts87kKdq0PP7pXfy6kDkUVs=
+ github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UVUgZn+9EI=
+ github.com/stretchr/testify v1.4.0/go.mod h1:j7eGeouHqKxXV5pUuKE4zz7dFj8WfuZ+81PSLYec5m4=
+ github.com/stretchr/testify v1.5.1/go.mod h1:5W2xD1RspED5o8YsWQXVCued0rvSQ+mT+I5cxcmMvtA=
+ github.com/stretchr/testify v1.7.0/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
++github.com/stretchr/testify v1.7.1/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
++github.com/stretchr/testify v1.8.0/go.mod h1:yNjHg4UonilssWZ8iaSj1OCr/vHnekPRkoO+kdMU+MU=
+ github.com/stretchr/testify v1.8.4 h1:CcVxjf3Q8PM0mHUKJCdn+eZZtm5yQwehR5yeSVQQcUk=
+ github.com/stretchr/testify v1.8.4/go.mod h1:sz/lmYIOXD/1dqDmKjjqLyZ2RngseejIcXlSw2iwfAo=
++github.com/stretchr/testify v1.10.0 h1:Xv5erBjTwe/5IxqUQTdXv5kgmIvbHo3QQyRwhJsOfJA=
++github.com/stretchr/testify v1.10.0/go.mod h1:r2ic/lqez/lEtzL7wO/rwa5dbSLXVDPFyf8C91i36aY=
+ github.com/supranational/blst v0.3.11 h1:LyU6FolezeWAhvQk0k6O/d49jqgO52MSDDfYgbeoEm4=
+ github.com/supranational/blst v0.3.11/go.mod h1:jZJtfjgudtNl4en1tzwPIV3KjUnQUvG3/j+w+fVonLw=
+ github.com/syndtr/goleveldb v1.0.1-0.20210819022825-2ae1ddf74ef7 h1:epCh84lMvA70Z7CTTCmYQn2CKbY8j86K7/FAIr141uY=
+@@ -625,6 +647,8 @@ golang.org/x/crypto v0.0.0-20201221181555-eec23a3978ad/go.mod h1:jdWPYTVW3xRLrWP
+ golang.org/x/crypto v0.0.0-20210921155107-089bfa567519/go.mod h1:GvvjBRRGRdwPK5ydBHafDWAxML/pGHZbMvKqRZ5+Abc=
+ golang.org/x/crypto v0.17.0 h1:r8bRNjWL3GshPW3gkd+RpvzWrZAwPS49OmTGZ/uhM4k=
+ golang.org/x/crypto v0.17.0/go.mod h1:gCAAfMLgwOJRpTjQ2zCCt2OcSfYMTeZVSRtQlPC7Nq4=
++golang.org/x/crypto v0.53.0 h1:QZ4Muo8THX6CizN2vPPd5fBGHyogrdK9fG4wLPFUsto=
++golang.org/x/crypto v0.53.0/go.mod h1:DNLU434OwVakk9PzuwV8w62mAJpRJL3vsgcfp4Qnsio=
+ golang.org/x/exp v0.0.0-20190121172915-509febef88a4/go.mod h1:CJ0aWSM057203Lf6IL+f9T1iT9GByDxfZKAQTCR3kQA=
+ golang.org/x/exp v0.0.0-20190306152737-a1d7652674e8/go.mod h1:CJ0aWSM057203Lf6IL+f9T1iT9GByDxfZKAQTCR3kQA=
+ golang.org/x/exp v0.0.0-20190510132918-efd6b22b2522/go.mod h1:ZjyILWgesfNpC6sMxTJOJm9Kp84zZh5NQWvqDGG3Qr8=
+@@ -660,6 +684,8 @@ golang.org/x/mod v0.3.0/go.mod h1:s0Qsj1ACt9ePp/hMypM3fl4fZqREWJwdYDEqhRiZZUA=
+ golang.org/x/mod v0.6.0-dev.0.20220419223038-86c51ed26bb4/go.mod h1:jJ57K6gSWd91VN4djpZkiMVwK6gcyfeH4XE8wZrZaV4=
+ golang.org/x/mod v0.14.0 h1:dGoOF9QVLYng8IHTm7BAyWqCqSheQ5pYWGhzW00YJr0=
+ golang.org/x/mod v0.14.0/go.mod h1:hTbmBsO62+eylJbnUtE2MGJUyE7QWk4xUqPFrRgJ+7c=
++golang.org/x/mod v0.37.0 h1:vF1DjpVEshcIqoEaauuHebaLk1O1forxjxBaVn884JQ=
++golang.org/x/mod v0.37.0/go.mod h1:m8S8VeM9r4dzDwjrKO0a1sZP3YjeMamRRlD+fmR2Q/0=
+ golang.org/x/net v0.0.0-20180724234803-3673e40ba225/go.mod h1:mL1N/T3taQHkDXs73rZJwtUhF3w3ftmwwsq0BUmARs4=
+ golang.org/x/net v0.0.0-20180826012351-8a410e7b638d/go.mod h1:mL1N/T3taQHkDXs73rZJwtUhF3w3ftmwwsq0BUmARs4=
+ golang.org/x/net v0.0.0-20180906233101-161cd47e91fd/go.mod h1:mL1N/T3taQHkDXs73rZJwtUhF3w3ftmwwsq0BUmARs4=
+@@ -701,6 +727,8 @@ golang.org/x/net v0.0.0-20210525063256-abc453219eb5/go.mod h1:9nx3DQGgdP8bBQD5qx
+ golang.org/x/net v0.0.0-20220722155237-a158d28d115b/go.mod h1:XRhObCWvk6IyKnWLug+ECip1KBveYUHfp+8e9klMJ9c=
+ golang.org/x/net v0.18.0 h1:mIYleuAkSbHh0tCv7RvjL3F6ZVbLjq4+R7zbOn3Kokg=
+ golang.org/x/net v0.18.0/go.mod h1:/czyP5RqHAH4odGYxBJ1qz0+CE5WZ+2j1YgoEo8F2jQ=
++golang.org/x/net v0.56.0 h1:Rw8j/hFzGvJUZwNBXnAtf5sVDVt+65SK2C7IxCxZt5o=
++golang.org/x/net v0.56.0/go.mod h1:D3Ku6r+V6JROoZK144D2XfMHFcMq/0zSfLelVTCFKec=
+ golang.org/x/oauth2 v0.0.0-20180821212333-d2e6202438be/go.mod h1:N/0e6XlmueqKjAGxoOufVs8QHGRruUQn6yWY3a++T0U=
+ golang.org/x/oauth2 v0.0.0-20190226205417-e64efc72b421/go.mod h1:gOpvHmFTYa4IltrdGE7lF6nIHvwfUNPOp7c8zoXwtLw=
+ golang.org/x/oauth2 v0.0.0-20190604053449-0f29369cfe45/go.mod h1:gOpvHmFTYa4IltrdGE7lF6nIHvwfUNPOp7c8zoXwtLw=
+@@ -721,6 +749,8 @@ golang.org/x/sync v0.0.0-20210220032951-036812b2e83c/go.mod h1:RxMgew5VJxzue5/jJ
+ golang.org/x/sync v0.0.0-20220722155255-886fb9371eb4/go.mod h1:RxMgew5VJxzue5/jJTE5uejpjVlOe/izrB70Jof72aM=
+ golang.org/x/sync v0.5.0 h1:60k92dhOjHxJkrqnwsfl8KuaHbn/5dl0lUPUklKo3qE=
+ golang.org/x/sync v0.5.0/go.mod h1:Czt+wKu1gCyEFDUtn0jG5QVvpJ6rzVqr5aXyt9drQfk=
++golang.org/x/sync v0.21.0 h1:HLII4xRRTtCRkxYp4HNFF0Js/Og6q2i++KXbg0gHCwM=
++golang.org/x/sync v0.21.0/go.mod h1:9xrNwdLfx4jkKbNva9FpL6vEN7evnE43NNNJQ2LF3+0=
+ golang.org/x/sys v0.0.0-20180830151530-49385e6e1522/go.mod h1:STP8DvDyc/dI5b8T5hshtkjS+E42TnysNCUPdjciGhY=
+ golang.org/x/sys v0.0.0-20180905080454-ebe1bf3edb33/go.mod h1:STP8DvDyc/dI5b8T5hshtkjS+E42TnysNCUPdjciGhY=
+ golang.org/x/sys v0.0.0-20180909124046-d0be0721c37e/go.mod h1:STP8DvDyc/dI5b8T5hshtkjS+E42TnysNCUPdjciGhY=
+@@ -786,6 +816,8 @@ golang.org/x/sys v0.8.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
+ golang.org/x/sys v0.11.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
+ golang.org/x/sys v0.16.0 h1:xWw16ngr6ZMtmxDyKyIgsE93KNKz5HKmMa3b8ALHidU=
+ golang.org/x/sys v0.16.0/go.mod h1:/VUhepiaJMQUp4+oa/7Zr1D23ma6VTLIYjOOTFZPUcA=
++golang.org/x/sys v0.46.0 h1:noSf2Fq6F8DBgS+LysIkx7rIExoNHJsxOAtPp4rthXw=
++golang.org/x/sys v0.46.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=
+ golang.org/x/term v0.0.0-20201117132131-f5c789dd3221/go.mod h1:Nr5EML6q2oocZ2LXRh80K7BxOlk5/8JxuGnuhpl+muw=
+ golang.org/x/term v0.0.0-20201126162022-7de9c90e9dd1/go.mod h1:bj7SfCRtBDWHUb9snDiAeCFNEtKQo2Wmx5Cou7ajbmo=
+ golang.org/x/term v0.0.0-20210927222741-03fcf44c2211/go.mod h1:jbD1KX2456YbFQfuXm/mYQcufACuNUgVhRMnK/tPxf8=
+@@ -800,6 +832,8 @@ golang.org/x/text v0.3.7/go.mod h1:u+2+/6zg+i71rQMx5EYifcz6MCKuco9NR6JIITiCfzQ=
+ golang.org/x/text v0.3.8/go.mod h1:E6s5w1FMmriuDzIBO73fBruAKo1PCIq6d2Q6DHfQ8WQ=
+ golang.org/x/text v0.14.0 h1:ScX5w1eTa3QqT8oi6+ziP7dTV1S2+ALU0bI+0zXKWiQ=
+ golang.org/x/text v0.14.0/go.mod h1:18ZOQIKpY8NJVqYksKHtTdi31H5itFRjB5/qKTNYzSU=
++golang.org/x/text v0.39.0 h1:UbZz4pLOvn600D6Oh6GGEI6VAmndrEBLv8/6BEXzyus=
++golang.org/x/text v0.39.0/go.mod h1:3UwRclnC2g0TU9x8PZiyfOajCd1zaUNHF9cvqcQZ+ZM=
+ golang.org/x/time v0.0.0-20181108054448-85acf8d2951c/go.mod h1:tRJNPiyCQ0inRvYxbN9jk5I+vvW/OXSQhTDSoE431IQ=
+ golang.org/x/time v0.0.0-20190308202827-9d24e82272b4/go.mod h1:tRJNPiyCQ0inRvYxbN9jk5I+vvW/OXSQhTDSoE431IQ=
+ golang.org/x/time v0.0.0-20191024005414-555d28b269f0/go.mod h1:tRJNPiyCQ0inRvYxbN9jk5I+vvW/OXSQhTDSoE431IQ=
+@@ -856,6 +890,8 @@ golang.org/x/tools v0.0.0-20210106214847-113979e3529a/go.mod h1:emZCQorbCU4vsT4f
+ golang.org/x/tools v0.1.12/go.mod h1:hNGJHUnrk76NpqgfD5Aqm5Crs+Hm0VOH/i9J2+nxYbc=
+ golang.org/x/tools v0.15.0 h1:zdAyfUGbYmuVokhzVmghFl2ZJh5QhcfebBgmVPFYA+8=
+ golang.org/x/tools v0.15.0/go.mod h1:hpksKq4dtpQWS1uQ61JkdqWM3LscIS6Slf+VVkm+wQk=
++golang.org/x/tools v0.47.0 h1:7Kn5x/d1svx/PzryTsqeoZN4TZwqeH5pGWjefhLi/1Q=
++golang.org/x/tools v0.47.0/go.mod h1:dFHnyTvFWY212G+h7ZY4Vsp/K3U4/7W9TyVaAul8uCA=
+ golang.org/x/xerrors v0.0.0-20190717185122-a985d3407aa7/go.mod h1:I/5z698sn9Ka8TeJc9MKroUUfqBBauWjQqLJ2OPfmY0=
+ golang.org/x/xerrors v0.0.0-20191011141410-1b5146add898/go.mod h1:I/5z698sn9Ka8TeJc9MKroUUfqBBauWjQqLJ2OPfmY0=
+ golang.org/x/xerrors v0.0.0-20191204190536-9bdfabe68543/go.mod h1:I/5z698sn9Ka8TeJc9MKroUUfqBBauWjQqLJ2OPfmY0=
+diff --git a/internal/debug/flags.go b/internal/debug/flags.go
+index dac878a7b..f55c5b0c9 100644
+--- a/internal/debug/flags.go
++++ b/internal/debug/flags.go
+@@ -30,7 +30,6 @@ import (
+ 	"github.com/ethereum/go-ethereum/log"
+ 	"github.com/ethereum/go-ethereum/metrics"
+ 	"github.com/ethereum/go-ethereum/metrics/exp"
+-	"github.com/fjl/memsize/memsizeui"
+ 	"github.com/mattn/go-colorable"
+ 	"github.com/mattn/go-isatty"
+ 	"github.com/urfave/cli/v2"
+@@ -38,7 +37,6 @@ import (
+ 	"gopkg.in/natefinch/lumberjack.v2"
+ )
+ 
+-var Memsize memsizeui.Handler
+ 
+ var (
+ 	verbosityFlag = &cli.IntFlag{
+@@ -313,7 +311,6 @@ func StartPProf(address string, withMetrics bool) {
+ 	if withMetrics {
+ 		exp.Exp(metrics.DefaultRegistry)
+ 	}
+-	http.Handle("/memsize/", http.StripPrefix("/memsize", &Memsize))
+ 	log.Info("Starting pprof server", "addr", fmt.Sprintf("http://%s/debug/pprof", address))
+ 	go func() {
+ 		if err := http.ListenAndServe(address, nil); err != nil {

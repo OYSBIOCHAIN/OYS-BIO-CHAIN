@@ -1,0 +1,18 @@
+{
+  "name": "oys-bio-chain",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OYS BIO CHAIN source repository. The root package only installs viem for the shared libraries in explorer/web/src/lib, which the contract tests and the SDK use.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OYSBIOCHAIN/OYS-BIO-Chain.git"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "devDependencies": {
+    "viem": "2.57.16"
+  }
+}

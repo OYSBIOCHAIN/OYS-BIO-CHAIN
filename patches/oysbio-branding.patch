@@ -1,0 +1,22 @@
+diff --git a/cmd/geth/main.go b/cmd/geth/main.go
+index 2f7d37f..dffb5eb 100644
+--- a/cmd/geth/main.go
++++ b/cmd/geth/main.go
+@@ -49,7 +49,7 @@ import (
+ )
+ 
+ const (
+-	clientIdentifier = "geth" // Client identifier to advertise over the network
++	clientIdentifier = "oysbio" // Client identifier to advertise over the network (OysBio Chain)
+ )
+ 
+ var (
+@@ -198,7 +198,7 @@ var (
+ 	}
+ )
+ 
+-var app = flags.NewApp("the go-ethereum command line interface")
++var app = flags.NewApp("OysBio Chain node (based on go-ethereum v1.13.15)")
+ 
+ func init() {
+ 	// Initialize the CLI app and start Geth

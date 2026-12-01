@@ -1,0 +1,177 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: '1.27.4'
+  NODE_VERSION: '22'
+  FOUNDRY_VERSION: 'v1.7.1'
+  GETH_COMMIT: c5ba367eb6232e3eddd7d6226bfd374449c63164
+  # Linux amd64 binary of the release running on Mainnet and Testnet (1.0.3 + OysBio EVM extension)
+  RELEASE_SHA256: f99e9ac8f3bf8408c27d59d3e70bf5cff06b62dd1015c3ebfe0f022980f17eaa
+
+jobs:
+  node:
+    name: Node (rebuild the release from upstream + patches, test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: Upstream go-ethereum v1.13.15
+        run: |
+          git -c core.autocrlf=false -c core.eol=lf clone --quiet --depth 1 --branch v1.13.15 https://github.com/ethereum/go-ethereum.git geth
+          test "$(git -C geth rev-parse HEAD)" = "$GETH_COMMIT"
+      - name: Apply the OysBio patches
+        working-directory: geth
+        run: |
+          git -c core.autocrlf=false -c core.eol=lf apply \
+            ../patches/oysbio-branding.patch ../patches/oysbio-clique-fallback.patch ../patches/oysbio-security.patch \
+            ../patches/oysbio-reorg-guard.patch ../patches/oysbio-2026-11-bft-safe.patch
+          git -c core.autocrlf=false -c core.eol=lf apply \
+            ../patches/evm-ext/oysbio-evm-ext-1945ef0.patch \
+            ../patches/evm-ext/schedule-testnet-65a158a.patch \
+            ../patches/evm-ext/schedule-mainnet-ca0fdeb.patch
+      - name: Build and compare with the release
+        working-directory: geth
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          go build -trimpath -buildvcs=false -ldflags '-s -w' -o ../oysbio-linux-amd64 ./cmd/geth
+          sha256sum ../oysbio-linux-amd64
+          echo "$RELEASE_SHA256  ../oysbio-linux-amd64" | sha256sum -c -
+      - name: Tests (OysBio patches and EVM extension)
+        working-directory: geth
+        run: go test ./params/ ./core/vm/... ./core/forkid/ ./consensus/clique/ ./crypto/ecies/ ./eth/protocols/eth/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oysbio-linux-amd64
+          path: oysbio-linux-amd64
+          retention-days: 7
+
+  contracts-foundry:
+    name: Contracts (Foundry)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # GitHub's release download sometimes answers with an odd status (HTTP 618 on 1 Dec 2026); one retry, same
+      # version and the same attestation check
+      - uses: foundry-rs/foundry-toolchain@v1
+        id: foundry
+        continue-on-error: true
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - if: steps.foundry.outcome == 'failure'
+        run: sleep 30
+      - if: steps.foundry.outcome == 'failure'
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - name: Dependencies
+        run: |
+          npm ci --prefix contracts --no-audit --no-fund
+          cd contracts/foundry
+          forge install foundry-rs/forge-std@v1.17.0 OpenZeppelin/openzeppelin-contracts@v5.4.0 --no-git
+      - name: forge test
+        working-directory: contracts/foundry
+        run: forge test
+
+  contracts-node:
+    name: Contracts (integration on a local OysBio chain)
+    needs: node
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: oysbio-linux-amd64
+          path: bin
+      - run: chmod +x bin/oysbio-linux-amd64
+      - name: Shared libraries (viem for explorer/web/src/lib)
+        run: npm ci --no-audit --no-fund
+      - name: npm test
+        working-directory: contracts
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+
+  sdk:
+    name: SDK
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Copies of the shared libraries are up to date
+        working-directory: sdk
+        run: node scripts/sync-core.mjs --check
+      - name: Offline tests
+        working-directory: sdk
+        run: |
+          npm ci --no-audit --no-fund
+          node --test --test-concurrency=1 test/offline.test.mjs
+
+  wallet:
+    name: Wallet
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Unit tests and build
+        working-directory: wallet
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+
+  template:
+    name: Foundry template
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        id: foundry
+        continue-on-error: true
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - if: steps.foundry.outcome == 'failure'
+        run: sleep 30
+      - if: steps.foundry.outcome == 'failure'
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - name: forge test
+        working-directory: templates/foundry
+        run: |
+          forge install foundry-rs/forge-std@v1.17.0 OpenZeppelin/openzeppelin-contracts@v5.4.0 --no-git --shallow
+          forge test

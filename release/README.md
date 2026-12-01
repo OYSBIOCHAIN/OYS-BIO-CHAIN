@@ -1,0 +1,64 @@
+# OysBio node packages
+
+This folder builds the node package that operators download, one package per network:
+`oysbio-node-<version>-testnet` and `oysbio-node-<version>-mainnet`. Anyone can run a full node or an RPC node with
+it; approved partners can become validators (a new validator joins when more than half of the existing validators
+vote it in).
+
+| Path | Content |
+| --- | --- |
+| `template/` | What goes into a package: `oysbio-node.sh` (Linux and macOS), `oysbio-node.ps1` (Windows), `node.env.example`, the operator README in English and Indonesian, the systemd unit, `source/BUILD.md` |
+| `build-release.ps1` | Builds the binaries for five platforms, fills in the README, copies the genesis, peers, patches and licences, then writes `SHA256SUMS`, the archives and the signature |
+| `allowed_signers` | The public release key in OpenSSH format, used to check the signature of every package |
+| `make-tar.cjs` | Writes `.tar.gz` archives with Unix file modes from Windows |
+| `networks/<network>/` | Per network: `peers.txt` (public node addresses) and `release.json` (public RPC and explorer URLs) |
+
+| Network | Chain ID | Coin | P2P | RPC HTTP / WS | Service |
+| --- | --- | --- | --- | --- | --- |
+| testnet | 69798 | tOYS (no value) | 31303 | 9545 / 9546 | `oysbio-node-testnet` |
+| mainnet | 69797 | OYS | 30303 | 8545 / 8546 | `oysbio-node-mainnet` |
+
+Ports, folders and service names differ, so one machine can run both networks.
+
+## Building a package
+
+`build-release.ps1` runs in the OysBio build workspace: it also needs the patched go-ethereum source tree and the
+upstream-audit and SBOM tools, which are not part of this repository. To rebuild and check the node binary yourself,
+follow "Build the node from source" in the [top-level README](../README.md); the `node` job in CI does the same.
+
+```powershell
+.\build-release.ps1 -Version <version> -SigningKey <path to the offline release key>                  # both networks
+.\build-release.ps1 -Version <version> -Network testnet -SigningKey <path to the offline release key>  # one network
+```
+
+The build refuses to run without the release key (`-Unsigned` exists for local tests only). Each
+`<package>.SHA256SUMS` is signed into `<package>.SHA256SUMS.sig` and checked against `allowed_signers` straight away.
+The release key is kept offline and is never part of this repository.
+
+## Checking a download
+
+Use the public key published on oys.bio, not one served next to the download:
+
+```bash
+ssh-keygen -Y verify -f allowed_signers -I release@oysbio -n file -s oysbio-node-<version>-mainnet.SHA256SUMS.sig < oysbio-node-<version>-mainnet.SHA256SUMS
+sha256sum -c oysbio-node-<version>-mainnet.SHA256SUMS
+```
+
+## Becoming a validator
+
+1. Download the package of the right network (practise on the Testnet first), run
+   `oysbio-node.sh init --validator`, let the node sync, and send the validator address and enode to OysBio. The key
+   is created on your own server and never leaves it.
+2. OysBio checks the operator and the agreement. One validator key runs on one server only; Testnet keys are never
+   used on the Mainnet.
+3. The existing validators vote the address in (`oysbio-node.sh vote add 0x<address>`). The vote and the new validator
+   appear on the Validators page of the explorer; the new validator starts sealing once more than half have voted.
+
+A validator leaves the same way, with `vote remove 0x<address>`.
+
+## Current release
+
+The networks run release 1.0.3 with the OysBio EVM extension (Linux amd64 binary sha256
+`f99e9ac8f3bf8408c27d59d3e70bf5cff06b62dd1015c3ebfe0f022980f17eaa`). It rebuilds byte for byte from go-ethereum
+v1.13.15 and the patches in `patches/`; the CI workflow of this repository checks that on every change. A signed
+package of this release is not published yet.

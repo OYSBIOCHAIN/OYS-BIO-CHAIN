@@ -1,0 +1,56 @@
+diff --git a/params/oysbio.go b/params/oysbio.go
+index 6b9f45f..39b1e23 100644
+--- a/params/oysbio.go
++++ b/params/oysbio.go
+@@ -33,9 +33,16 @@ var (
+ // an entry for a network has shipped, later releases must keep an entry for that network: to
+ // withdraw the activation, move it to a block far in the future; never delete the entry.
+ //
+-// EMPTY ON PURPOSE: neither the OysBio testnet nor the mainnet is scheduled. Adding an entry
+-// is a hard fork and needs a separate, approved release.
+-var OysBioEVMExtSchedule = map[common.Hash]uint64{}
++// TESTNET RELEASE: the OysBio testnet (chain ID 69798) activates the extension at block
++// 147,100 (approved on 27 November 2026). The MAINNET IS NOT SCHEDULED: adding it is a
++// hard fork of the mainnet and needs a separate, approved release.
++var OysBioEVMExtSchedule = map[common.Hash]uint64{
++	OysBioTestnetGenesisHash: OysBioTestnetEVMExtBlock,
++}
++
++// OysBioTestnetEVMExtBlock is the block at which the OysBio EVM extension activates on the
++// OysBio testnet.
++const OysBioTestnetEVMExtBlock = 147_100
+ 
+ // ApplyOysBioEVMExtSchedule sets cfg.OysBioEVMExtBlock to the block that OysBioEVMExtSchedule
+ // holds for the network identified by genesisHash, replacing any other value. A network
+diff --git a/params/oysbio_test.go b/params/oysbio_test.go
+index 60d8692..ade06c2 100644
+--- a/params/oysbio_test.go
++++ b/params/oysbio_test.go
+@@ -135,15 +135,19 @@ func TestOysBioEVMExtJSON(t *testing.T) {
+ }
+ 
+ func TestOysBioEVMExtSchedule(t *testing.T) {
+-	// Production networks are not scheduled by this release.
+-	for _, h := range []common.Hash{OysBioMainnetGenesisHash, OysBioTestnetGenesisHash} {
+-		cfg := oysbioLike(nil)
+-		if ApplyOysBioEVMExtSchedule(h, cfg) || cfg.OysBioEVMExtBlock != nil {
+-			t.Fatalf("network %x must not be scheduled in this release", h)
+-		}
++	// This release schedules the testnet only; the mainnet must stay unscheduled.
++	if cfg := oysbioLike(nil); ApplyOysBioEVMExtSchedule(OysBioMainnetGenesisHash, cfg) || cfg.OysBioEVMExtBlock != nil {
++		t.Fatal("the mainnet must not be scheduled in this release")
++	}
++	if cfg := oysbioLike(nil); !ApplyOysBioEVMExtSchedule(OysBioTestnetGenesisHash, cfg) || cfg.OysBioEVMExtBlock.Uint64() != 147_100 || OysBioTestnetEVMExtBlock != 147_100 {
++		t.Fatalf("the testnet must be scheduled at block 147100, got %v", cfg.OysBioEVMExtBlock)
++	}
++	if len(OysBioEVMExtSchedule) != 1 {
++		t.Fatalf("schedule must hold the testnet only in this release, has %d entries", len(OysBioEVMExtSchedule))
+ 	}
+-	if len(OysBioEVMExtSchedule) != 0 {
+-		t.Fatalf("schedule must be empty in this release, has %d entries", len(OysBioEVMExtSchedule))
++	// A testnet node whose database already holds another block gets this release's block.
++	if stale := oysbioLike(big.NewInt(999_999)); !ApplyOysBioEVMExtSchedule(OysBioTestnetGenesisHash, stale) || stale.OysBioEVMExtBlock.Uint64() != 147_100 {
++		t.Fatalf("a stored testnet block must be replaced by the release, got %v", stale.OysBioEVMExtBlock)
+ 	}
+ 	// The mechanism itself: an entry applies to a config without the block.
+ 	lab := common.HexToHash("0x01")

@@ -1,0 +1,11 @@
+{
+  "name": "oysbio-examples-node",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Server-side OysBio Chain examples (viem + @oysbio/sdk)",
+  "dependencies": {
+    "@oysbio/sdk": "file:../../sdk",
+    "viem": "2.57.16"
+  }
+}

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/OYSBIOCHAIN/OYS-BIO-Chain/security/advisories/new
+    about: Report security issues privately, never in a public issue.
+  - name: Developer documentation
+    url: https://explorer.oys.bio/developers
+    about: JSON-RPC, deploying contracts, the explorer API, the SDK and wallet integration.

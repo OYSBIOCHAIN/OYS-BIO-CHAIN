@@ -1,0 +1,111 @@
+{
+  "packages": {
+    "core": {
+      "spec": "@uniswap/v2-core@1.0.1",
+      "integrity": "sha512-MtybtkUPSyysqLY2U210NBDeCHX+ltHt3oADGdjqoThZaFRDKwM6k1Nb3F0A3hk5hwuQvytFWhrWHOEq6nVJ8Q==",
+      "tarball": "uniswap-v2-core-1.0.1.tgz"
+    },
+    "periphery": {
+      "spec": "@uniswap/v2-periphery@1.1.0-beta.0",
+      "integrity": "sha512-6dkwAMKza8nzqYiXEr2D86dgW3TTavUvCR0w2Tu33bAbM8Ah43LKAzH7oKKPRT5VJQaMi1jtkGs1E8JPor1n5g==",
+      "tarball": "uniswap-v2-periphery-1.1.0-beta.0.tgz"
+    },
+    "lib": {
+      "spec": "@uniswap/lib@1.1.1",
+      "integrity": "sha512-2yK7sLpKIT91TiS5sewHtOa7YuM8IuBXVl4GZv2jZFys4D2sY7K5vZh6MqD25TPA95Od+0YzCVq6cTF2IKrOmg==",
+      "tarball": "uniswap-lib-1.1.1.tgz"
+    }
+  },
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Uniswap/v2-core (v1.0.1), https://github.com/Uniswap/v2-periphery (v1.1.0-beta.0), https://github.com/Uniswap/solidity-lib (v1.1.1)",
+  "compilers": {
+    "core": {
+      "version": "v0.5.16+commit.9c3226ce",
+      "sha256": "0x52ad76de0634e875ac3d50e09a0057532ff53c6d851ef61204af1b0d620797b6"
+    },
+    "periphery": {
+      "version": "v0.6.6+commit.6c089d02",
+      "sha256": "0x09f6098026622c5c334c7798c3ad2b8f7c0ebc62f87846c7d5e7e725c3d1cbc2"
+    }
+  },
+  "settings": {
+    "optimizer": {
+      "enabled": true,
+      "runs": 999999
+    },
+    "evmVersion": "istanbul"
+  },
+  "reproduction": {
+    "UniswapV2Factory": {
+      "comparison": "exact, including metadata",
+      "bytecodeKeccak256": "0x8716c49c3c982e1d8b8beaab0a95d88cc5ec06681dded0f951fa1f3059c1e32a"
+    },
+    "UniswapV2Pair": {
+      "comparison": "exact, including metadata",
+      "bytecodeKeccak256": "0x96e8ac4277198ff8b6f785478aa9a39f403cb768dd02cbee326c3e7da348845f"
+    },
+    "publishedInitCodeHash": "0x96e8ac4277198ff8b6f785478aa9a39f403cb768dd02cbee326c3e7da348845f",
+    "UniswapV2Router02": {
+      "comparison": "exact apart from the trailing metadata hash (the published build carries none of its metadata)",
+      "bytecodeKeccak256WithoutMetadata": "0xb13f9853253fbb79f7860e9f6d98e7fed441f10e375def627be93ee195976a83"
+    },
+    "WETH9": {
+      "comparison": "exact apart from the trailing metadata hash (the published build carries none of its metadata)",
+      "bytecodeKeccak256WithoutMetadata": "0xb76d43f7bc4758766fed099893c500a250a9df6dfcc760cec6bce1a1be16b5aa"
+    }
+  },
+  "edits": [
+    {
+      "file": "contracts/UniswapV2ERC20.sol",
+      "before": "string public constant name = 'Uniswap V2';",
+      "after": "string public constant name = 'OysBio DeFi LP';",
+      "why": "LP token name shown in wallets and on the explorer"
+    },
+    {
+      "file": "contracts/UniswapV2ERC20.sol",
+      "before": "string public constant symbol = 'UNI-V2';",
+      "after": "string public constant symbol = 'OYS-LP';",
+      "why": "LP token symbol"
+    },
+    {
+      "file": "contracts/WOYS.sol",
+      "before": "contracts/test/WETH9.sol",
+      "after": "contracts/WOYS.sol",
+      "why": "file moved out of test/ and named after the contract"
+    },
+    {
+      "file": "contracts/WOYS.sol",
+      "before": "contract WETH9 {",
+      "after": "contract WOYS {",
+      "why": "contract name shown on the explorer"
+    },
+    {
+      "file": "contracts/WOYS.sol",
+      "before": "string public name     = \"Wrapped Ether\";",
+      "after": "string public name     = \"Wrapped OYS\";",
+      "why": "wrapped coin name"
+    },
+    {
+      "file": "contracts/WOYS.sol",
+      "before": "string public symbol   = \"WETH\";",
+      "after": "string public symbol   = \"WOYS\";",
+      "why": "wrapped coin symbol"
+    },
+    {
+      "file": "contracts/libraries/UniswapV2Library.sol",
+      "before": "96e8ac4277198ff8b6f785478aa9a39f403cb768dd02cbee326c3e7da348845f",
+      "after": "f892ce409450d289d9c10b45a438dbddc03da33da8bd86b60e44b71ae98f18eb",
+      "why": "CREATE2 init code hash of the edited pair, so the router finds the pairs this factory creates"
+    }
+  ],
+  "initCodeHash": "0xf892ce409450d289d9c10b45a438dbddc03da33da8bd86b60e44b71ae98f18eb",
+  "files": {
+    "standard-input-core.json": "222c2378e3ef43c8a37230eb7fdbd984bfef0744d41d56e87c4414a4d8663176",
+    "standard-input-periphery.json": "9ec96303648689320d389d9f30981948c60c9a4e84b24d4ff0694e56b427def9",
+    "UniswapV2Factory.json": "95b0ab899eac0ce8e61f821819b07ee605b3f3e562151c8e3f0bbc3c6785689d",
+    "UniswapV2Pair.json": "892e50b030fa726004e1b01282e8c5418cb10e87c34103b0dcd7d6bc031448fd",
+    "UniswapV2Router02.json": "662471dc58e41fd12aed0b159e0e8efc177c62cd9f9dbc6c478744baec04fbca",
+    "WOYS.json": "1b3be6b7ad8d38d4ec870fe71503454cbdddce4a4b0f1e9124a20c3d7cae2c6e"
+  },
+  "note": "Uniswap V2 with the three edits listed above and nothing else. GPL-3.0-or-later; \"Uniswap\" is a trademark of Uniswap Labs and is not used in the OysBio product name."
+}

@@ -1,0 +1,28 @@
+ca5398d..1945ef0 (branch oysbio/evm-ext); apply with: git apply oysbio-evm-ext.patch (on ca5398d)
+
+== non-test code ==
+ cmd/geth/chaincmd.go        |  5 ++++
+ cmd/geth/config.go          |  4 ++++
+ cmd/geth/main.go            |  1 +
+ cmd/utils/flags.go          |  5 ++++
+ core/genesis.go             | 54 +++++++++++++++++++++++++++++++++++++------
+ core/vm/interpreter.go      |  4 ++++
+ core/vm/jump_table.go       | 15 ++++++++++++
+ eth/backend.go              |  3 +++
+ eth/ethconfig/config.go     |  3 +++
+ eth/ethconfig/gen_config.go |  6 +++++
+ params/config.go            | 32 ++++++++++++++++++++++++++
+ params/oysbio.go            | 56 +++++++++++++++++++++++++++++++++++++++++++++
+ 12 files changed, 181 insertions(+), 7 deletions(-)
+
+== tests ==
+ consensus/clique/oysbio_evmext_test.go | 175 ++++++++++++
+ core/forkid/oysbio_evmext_test.go      |  68 +++++
+ core/oysbio_evmext_test.go             | 351 +++++++++++++++++++++++
+ core/state/oysbio_transient_test.go    |  53 ++++
+ core/vm/oysbio_evmext_test.go          | 108 ++++++++
+ core/vm/runtime/oysbio_evmext_test.go  | 490 +++++++++++++++++++++++++++++++++
+ params/oysbio_test.go                  | 173 ++++++++++++
+ tests/oysbio_evmext_blocks_test.go     | 298 ++++++++++++++++++++
+ tests/oysbio_evmext_test.go            | 288 +++++++++++++++++++
+ 9 files changed, 2004 insertions(+)

@@ -1,0 +1,3 @@
+# Public OysBio nodes for TESTNET, one enode per line (public IP, testnet p2p port 31303):
+#   enode://<128 hex>@<public IP>:31303
+# Not published yet: public boot nodes are announced here when they are online.

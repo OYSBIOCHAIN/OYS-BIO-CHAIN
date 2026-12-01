@@ -1,0 +1,72 @@
+{
+  "package": "@safe-global/safe-contracts@1.4.1",
+  "integrity": "sha512-fP1jewywSwsIniM04NsqPyVRFKPMAuirC3ftA/TA4X3Zc5EnwQp/UCJUU2PL/37/z/jMo8UUaJ+pnFNWmMU7dQ==",
+  "tarball": "safe-global-safe-contracts-1.4.1.tgz",
+  "license": "LGPL-3.0-only",
+  "source": "https://github.com/safe-global/safe-smart-account/tree/v1.4.1",
+  "deploymentsReference": "@safe-global/safe-deployments@1.37.67",
+  "compiler": {
+    "version": "v0.7.6+commit.7338295f",
+    "settings": {
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "*": [
+            "abi",
+            "evm.bytecode",
+            "evm.deployedBytecode",
+            "evm.methodIdentifiers",
+            "metadata",
+            "devdoc",
+            "userdoc",
+            "storageLayout",
+            "evm.gasEstimates"
+          ],
+          "": [
+            "ast"
+          ]
+        }
+      },
+      "metadata": {
+        "useLiteralContent": true
+      }
+    }
+  },
+  "contracts": {
+    "SafeL2": {
+      "sourceName": "contracts/SafeL2.sol",
+      "runtimeCodeHash": "0xb1f926978a0f44a2c0ec8fe822418ae969bd8c3f18d61e5103100339894f81ff",
+      "canonicalEthereum": "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762",
+      "fileSha256": "06b20ec11c14541f29f1f4edee52e1b9178d8caa042a97b62dd9f1d4f0a2474e"
+    },
+    "SafeProxyFactory": {
+      "sourceName": "contracts/proxies/SafeProxyFactory.sol",
+      "runtimeCodeHash": "0x50c3cdc4074750a7a974204a716c999edd37482f907608d960b2b025ee0b3317",
+      "canonicalEthereum": "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
+      "fileSha256": "13a24a6a3baeed919727f4c728df42070230d7ad829f6952613bf9d4041aecd4"
+    },
+    "CompatibilityFallbackHandler": {
+      "sourceName": "contracts/handler/CompatibilityFallbackHandler.sol",
+      "runtimeCodeHash": "0x7c6007a5d711cea8dfd5d91f5940ec29c7f200fe511eb1fc1397b367af3c42f9",
+      "canonicalEthereum": "0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99",
+      "fileSha256": "b8ecb238af740c5a7edef4d42bd8298ea53941f937cf19864e4c29ea3964718f"
+    },
+    "MultiSendCallOnly": {
+      "sourceName": "contracts/libraries/MultiSendCallOnly.sol",
+      "runtimeCodeHash": "0xecd5bd14a08c5d2122379900b2f272bdf107a7e92423c10dd5fe3254386c9939",
+      "canonicalEthereum": "0x9641d764fc13c8B624c04430C7356C1C7C8102e2",
+      "fileSha256": "670f6c838c9d4eba04a397e6c83b3f04cfed1aa26defecda7557b54cfb2b320b"
+    },
+    "SafeProxy": {
+      "sourceName": "contracts/proxies/SafeProxy.sol",
+      "runtimeCodeHash": "0xd7d408ebcd99b2b70be43e20253d6d92a8ea8fab29bd3be7f55b10032331fb4c",
+      "createdBy": "SafeProxyFactory (creation code embedded in the canonical factory)",
+      "fileSha256": "c12bedd8a0df7430df67dca9f701e4a7f13be5904c2beb311aecfae31233d3a6"
+    }
+  },
+  "note": "Runtime bytecode equals Safe canonical deployments on Ethereum (codeHash). Unmodified; do not edit these files.",
+  "standardInputSha256": "f31946ae392fc0e393959c04ad78640b849d4c5c60e0e703fc0907cbdae0e968"
+}

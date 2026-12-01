@@ -1,0 +1,2058 @@
+diff --git a/consensus/clique/oysbio_evmext_test.go b/consensus/clique/oysbio_evmext_test.go
+new file mode 100644
+index 0000000..423e30c
+--- /dev/null
++++ b/consensus/clique/oysbio_evmext_test.go
+@@ -0,0 +1,175 @@
++// Copyright 2026 OysBio Chain contributors
++// This file is part of the go-ethereum library, under the GNU LGPL v3 (see COPYING.LESSER).
++
++package clique
++
++import (
++	"math/big"
++	"testing"
++
++	"github.com/ethereum/go-ethereum/common"
++	"github.com/ethereum/go-ethereum/core"
++	"github.com/ethereum/go-ethereum/core/rawdb"
++	"github.com/ethereum/go-ethereum/core/types"
++	"github.com/ethereum/go-ethereum/core/vm"
++	"github.com/ethereum/go-ethereum/crypto"
++	"github.com/ethereum/go-ethereum/params"
++)
++
++// oysbioCliqueConfig mirrors chain/*/genesis.json (London at 0, Clique with the OysBio
++// fallback) plus the EVM extension at block ext (nil: not scheduled).
++func oysbioCliqueConfig(ext *big.Int) *params.ChainConfig {
++	z := big.NewInt(0)
++	return &params.ChainConfig{
++		ChainID: big.NewInt(69791), HomesteadBlock: z, EIP150Block: z, EIP155Block: z, EIP158Block: z,
++		ByzantiumBlock: z, ConstantinopleBlock: z, PetersburgBlock: z, IstanbulBlock: z, MuirGlacierBlock: z,
++		BerlinBlock: z, LondonBlock: z, ArrowGlacierBlock: z, GrayGlacierBlock: z,
++		Clique:            &params.CliqueConfig{Period: 3, Epoch: 30000, FallbackDelay: 6},
++		OysBioEVMExtBlock: ext,
++	}
++}
++
++// The probe's runtime code uses all four opcodes:
++//
++//	storage[0] = TLOAD(1)        (0 at the start of every transaction)
++//	TSTORE(1, 7)
++//	memory[32] = 0xab; MCOPY(0, 32, 32); storage[2] = memory[0]
++//	storage[1] = 1               (the call got this far)
++var probeRuntime = []byte{
++	byte(vm.PUSH1), 1, byte(vm.TLOAD), byte(vm.PUSH0), byte(vm.SSTORE),
++	byte(vm.PUSH1), 7, byte(vm.PUSH1), 1, byte(vm.TSTORE),
++	byte(vm.PUSH1), 0xab, byte(vm.PUSH1), 32, byte(vm.MSTORE),
++	byte(vm.PUSH1), 32, byte(vm.PUSH1), 32, byte(vm.PUSH0), byte(vm.MCOPY),
++	byte(vm.PUSH0), byte(vm.MLOAD), byte(vm.PUSH1), 2, byte(vm.SSTORE),
++	byte(vm.PUSH1), 1, byte(vm.PUSH1), 1, byte(vm.SSTORE),
++	byte(vm.STOP),
++}
++
++// parisDeploy wraps runtime code in initcode that uses no new opcode, so the probe can be
++// deployed before the activation block.
++func parisDeploy(runtime []byte) []byte {
++	n := byte(len(runtime))
++	return append([]byte{byte(vm.PUSH1), n, byte(vm.PUSH1), 12, byte(vm.PUSH1), 0, byte(vm.CODECOPY), byte(vm.PUSH1), n, byte(vm.PUSH1), 0, byte(vm.RETURN)}, runtime...)
++}
++
++// A real Clique chain across the activation block: identical behaviour before it, the
++// four opcodes after it, transient storage cleared between transactions of one block,
++// Clique sealing and verification unchanged, and a node without the extension rejects
++// the first block that executes a new opcode.
++func TestOysBioEVMExtCliqueChain(t *testing.T) {
++	const ext = 3
++	var (
++		key, _ = crypto.HexToECDSA("b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
++		addr   = crypto.PubkeyToAddress(key.PublicKey)
++		probe  = crypto.CreateAddress(addr, 0)
++		push0C = crypto.CreateAddress(addr, 2) // PUSH0 constructor, before activation
++		push0D = crypto.CreateAddress(addr, 5) // PUSH0 constructor, after activation
++	)
++	genesis := func(cfg *params.ChainConfig) *core.Genesis {
++		g := &core.Genesis{
++			Config:    cfg,
++			ExtraData: make([]byte, extraVanity+common.AddressLength+extraSeal),
++			Alloc:     types.GenesisAlloc{addr: {Balance: new(big.Int).Mul(big.NewInt(1000), big.NewInt(params.Ether))}},
++			BaseFee:   big.NewInt(params.InitialBaseFee),
++			GasLimit:  30_000_000,
++		}
++		copy(g.ExtraData[extraVanity:], addr[:])
++		return g
++	}
++	cfg := oysbioCliqueConfig(big.NewInt(ext))
++	gspec := genesis(cfg)
++	db := rawdb.NewMemoryDatabase()
++	engine := New(cfg.Clique, db)
++	signer := types.LatestSigner(cfg)
++	chain, _ := core.NewBlockChain(rawdb.NewMemoryDatabase(), nil, gspec, nil, engine, vm.Config{}, nil, nil)
++	defer chain.Stop()
++
++	push0Ctor := []byte{byte(vm.PUSH0), byte(vm.PUSH0), byte(vm.RETURN)} // returns empty code
++	// No priority fee: the chain maker credits fees to 0x0, while import credits the Clique
++	// signer (consensus.Engine.Author), so a tip would make the two state roots differ.
++	tx := func(b *core.BlockGen, to *common.Address, data []byte) {
++		t, err := types.SignNewTx(key, signer, &types.DynamicFeeTx{ChainID: cfg.ChainID, Nonce: b.TxNonce(addr), GasTipCap: big.NewInt(0), GasFeeCap: big.NewInt(params.InitialBaseFee * 2), Gas: 200_000, To: to, Data: data})
++		if err != nil {
++			panic(err)
++		}
++		b.AddTxWithChain(chain, t)
++	}
++	_, blocks, _ := core.GenerateChainWithGenesis(gspec, engine, 5, func(i int, b *core.BlockGen) {
++		b.SetDifficulty(diffInTurn)
++		switch i + 1 {
++		case 1: // deploy the probe (paris initcode)
++			tx(b, nil, parisDeploy(probeRuntime))
++		case 2: // before activation: probe call and PUSH0 constructor fail
++			tx(b, &probe, nil)
++			tx(b, nil, push0Ctor)
++		case 3: // activation block: two probe calls in one block
++			tx(b, &probe, nil)
++			tx(b, &probe, nil)
++		case 4:
++			tx(b, nil, push0Ctor)
++		}
++	})
++	for i, block := range blocks {
++		header := block.Header()
++		if i > 0 {
++			header.ParentHash = blocks[i-1].Hash()
++		}
++		header.Extra = make([]byte, extraVanity+extraSeal)
++		header.Difficulty = diffInTurn
++		sig, _ := crypto.Sign(SealHash(header).Bytes(), key)
++		copy(header.Extra[len(header.Extra)-extraSeal:], sig)
++		blocks[i] = block.WithSeal(header)
++	}
++
++	// An upgraded node imports and verifies the whole chain (Clique seal checks included).
++	upgraded, _ := core.NewBlockChain(rawdb.NewMemoryDatabase(), nil, gspec, nil, New(cfg.Clique, rawdb.NewMemoryDatabase()), vm.Config{}, nil, nil)
++	defer upgraded.Stop()
++	if n, err := upgraded.InsertChain(blocks); err != nil {
++		t.Fatalf("upgraded node rejected block %d: %v", n, err)
++	}
++	status := func(block, idx int) uint64 {
++		r := upgraded.GetReceiptsByHash(blocks[block-1].Hash())
++		return r[idx].Status
++	}
++	gasUsed := func(block, idx int) uint64 { return upgraded.GetReceiptsByHash(blocks[block-1].Hash())[idx].GasUsed }
++	if status(1, 0) != types.ReceiptStatusSuccessful {
++		t.Fatal("probe deployment failed")
++	}
++	if status(2, 0) != types.ReceiptStatusFailed || status(2, 1) != types.ReceiptStatusFailed {
++		t.Fatal("new opcodes must fail before the activation block")
++	}
++	if gasUsed(2, 0) != 200_000 {
++		t.Errorf("invalid opcode must consume all gas, used %d", gasUsed(2, 0))
++	}
++	if status(3, 0) != types.ReceiptStatusSuccessful || status(3, 1) != types.ReceiptStatusSuccessful || status(4, 0) != types.ReceiptStatusSuccessful {
++		t.Fatal("new opcodes must work from the activation block on")
++	}
++	st, _ := upgraded.State()
++	if v := st.GetState(probe, common.Hash{}); v != (common.Hash{}) {
++		t.Errorf("transient storage leaked between transactions of one block: storage[0] = %x", v)
++	}
++	if v := st.GetState(probe, common.BigToHash(big.NewInt(2))); v != common.BigToHash(big.NewInt(0xab)) {
++		t.Errorf("MCOPY result %x", v)
++	}
++	if v := st.GetState(probe, common.BigToHash(big.NewInt(1))); v != common.BigToHash(big.NewInt(1)) {
++		t.Errorf("probe did not complete: %x", v)
++	}
++	if st.GetNonce(push0C) != 0 || st.GetNonce(push0D) != 1 {
++		t.Errorf("PUSH0 constructor: before activation nonce %d (want 0, not created), after %d (want 1)", st.GetNonce(push0C), st.GetNonce(push0D))
++	}
++
++	// A node without the extension agrees on blocks 1-2 and rejects block 3.
++	old := oysbioCliqueConfig(nil)
++	legacy, _ := core.NewBlockChain(rawdb.NewMemoryDatabase(), nil, genesis(old), nil, New(old.Clique, rawdb.NewMemoryDatabase()), vm.Config{}, nil, nil)
++	defer legacy.Stop()
++	if gh, lh := upgraded.Genesis().Hash(), legacy.Genesis().Hash(); gh != lh {
++		t.Fatalf("genesis hash changed by the extension config: %x vs %x", gh, lh)
++	}
++	n, err := legacy.InsertChain(blocks)
++	if err == nil || n != ext-1 {
++		t.Fatalf("legacy node: inserted up to index %d, err %v; want rejection of block %d", n, err, ext)
++	}
++	if legacy.CurrentBlock().Number.Uint64() != ext-1 || legacy.CurrentBlock().Root != blocks[ext-2].Root() {
++		t.Fatalf("legacy node must agree on blocks before activation")
++	}
++}
+diff --git a/core/forkid/oysbio_evmext_test.go b/core/forkid/oysbio_evmext_test.go
+new file mode 100644
+index 0000000..12e37ea
+--- /dev/null
++++ b/core/forkid/oysbio_evmext_test.go
+@@ -0,0 +1,68 @@
++// Copyright 2026 OysBio Chain contributors
++// This file is part of the go-ethereum library, under the GNU LGPL v3 (see COPYING.LESSER).
++
++package forkid
++
++import (
++	"errors"
++	"math/big"
++	"testing"
++
++	"github.com/ethereum/go-ethereum/core"
++	"github.com/ethereum/go-ethereum/params"
++)
++
++// The extension block is a fork in the EIP-2124 fork identifier (ChainConfig fields ending in
++// "Block" are collected by reflection). Unscheduled, the identifier of a running network does
++// not change. Scheduled at X: before X upgraded nodes announce FORK_NEXT = X and still accept
++// nodes without the extension; from X their FORK_HASH changes and stale nodes are refused at
++// the handshake, in both directions.
++func TestOysBioEVMExtForkID(t *testing.T) {
++	const x = 1000
++	z := big.NewInt(0)
++	config := func(ext *big.Int) *params.ChainConfig {
++		return &params.ChainConfig{
++			ChainID: big.NewInt(69798), HomesteadBlock: z, EIP150Block: z, EIP155Block: z, EIP158Block: z,
++			ByzantiumBlock: z, ConstantinopleBlock: z, PetersburgBlock: z, IstanbulBlock: z, MuirGlacierBlock: z,
++			BerlinBlock: z, LondonBlock: z, ArrowGlacierBlock: z, GrayGlacierBlock: z,
++			Clique:            &params.CliqueConfig{Period: 3, Epoch: 30000, FallbackDelay: 6},
++			OysBioEVMExtBlock: ext,
++		}
++	}
++	old, upgraded := config(nil), config(big.NewInt(x))
++	genesis := (&core.Genesis{Config: old, GasLimit: 30_000_000, BaseFee: big.NewInt(params.InitialBaseFee), ExtraData: make([]byte, 97)}).ToBlock()
++
++	// Unscheduled: the identifier is the plain genesis checksum at every height.
++	if a, b := NewID(old, genesis, 0, 0), NewID(old, genesis, 5*x, 0); a != b || a.Next != 0 {
++		t.Fatalf("unscheduled identifier changes: %v %v", a, b)
++	}
++	before, after := NewID(upgraded, genesis, x-1, 0), NewID(upgraded, genesis, x, 0)
++	if before.Hash != NewID(old, genesis, x-1, 0).Hash || before.Next != x {
++		t.Fatalf("before activation: %v, want the old hash with next %d", before, x)
++	}
++	if after.Hash == before.Hash || after.Next != 0 {
++		t.Fatalf("at activation: %v, want a new hash", after)
++	}
++	at := func(cfg *params.ChainConfig, head uint64) Filter {
++		return newFilter(cfg, genesis, func() (uint64, uint64) { return head, 0 })
++	}
++	stale := NewID(old, genesis, x+10, 0)
++	cases := []struct {
++		name   string
++		filter Filter
++		remote ID
++		want   error
++	}{
++		{"upgraded before X accepts an old node", at(upgraded, x-1), stale, nil},
++		{"old node before X accepts an upgraded node", at(old, x-1), before, nil},
++		{"upgraded after X refuses an old node", at(upgraded, x+10), stale, ErrRemoteStale},
++		{"old node after X refuses an upgraded node", at(old, x+10), after, ErrLocalIncompatibleOrStale},
++		{"old node past X refuses the announcement it missed", at(old, x+10), before, ErrLocalIncompatibleOrStale},
++		{"upgraded nodes accept each other after X", at(upgraded, x+10), after, nil},
++	}
++	for _, c := range cases {
++		if err := c.filter(c.remote); !errors.Is(err, c.want) && !(err == nil && c.want == nil) {
++			t.Errorf("%s: err %v, want %v", c.name, err, c.want)
++		}
++	}
++}
+diff --git a/core/oysbio_evmext_test.go b/core/oysbio_evmext_test.go
+new file mode 100644
+index 0000000..c37b7cd
+--- /dev/null
++++ b/core/oysbio_evmext_test.go
+@@ -0,0 +1,351 @@
++// Copyright 2026 OysBio Chain contributors
++// This file is part of the go-ethereum library, under the GNU LGPL v3 (see COPYING.LESSER).
++
++package core
++
++import (
++	"crypto/ecdsa"
++	"errors"
++	"math/big"
++	"testing"
++
++	"github.com/ethereum/go-ethereum/common"
++	"github.com/ethereum/go-ethereum/consensus/ethash"
++	"github.com/ethereum/go-ethereum/core/rawdb"
++	"github.com/ethereum/go-ethereum/core/types"
++	"github.com/ethereum/go-ethereum/core/vm"
++	"github.com/ethereum/go-ethereum/crypto"
++	"github.com/ethereum/go-ethereum/ethdb"
++	"github.com/ethereum/go-ethereum/params"
++	"github.com/ethereum/go-ethereum/triedb"
++)
++
++// oysbioGenesis: the fork configuration of chain/*/genesis.json without the extension
++// (as the running networks are), on a pre-merge engine.
++func oysbioGenesis() *Genesis {
++	z := big.NewInt(0)
++	return &Genesis{
++		Config: &params.ChainConfig{
++			ChainID: big.NewInt(69791), HomesteadBlock: z, EIP150Block: z, EIP155Block: z, EIP158Block: z,
++			ByzantiumBlock: z, ConstantinopleBlock: z, PetersburgBlock: z, IstanbulBlock: z, MuirGlacierBlock: z,
++			BerlinBlock: z, LondonBlock: z, ArrowGlacierBlock: z, GrayGlacierBlock: z, Ethash: new(params.EthashConfig),
++		},
++		BaseFee:  big.NewInt(params.InitialBaseFee),
++		GasLimit: 30_000_000,
++	}
++}
++
++// chainWithHead makes a database whose chain head is at block n, written by a node that
++// starts without a genesis file afterwards (as OysBio validators do).
++func chainWithHead(t *testing.T, n int) (ethdb.Database, common.Hash) {
++	t.Helper()
++	return chainWithGenesis(t, n, oysbioGenesis())
++}
++
++func chainWithGenesis(t *testing.T, n int, gspec *Genesis) (ethdb.Database, common.Hash) {
++	t.Helper()
++	db := rawdb.NewMemoryDatabase()
++	_, blocks, _ := GenerateChainWithGenesis(gspec, ethash.NewFaker(), n, func(int, *BlockGen) {})
++	bc, err := NewBlockChain(db, nil, gspec, nil, ethash.NewFaker(), vm.Config{}, nil, nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if _, err := bc.InsertChain(blocks); err != nil {
++		t.Fatal(err)
++	}
++	bc.Stop()
++	return db, rawdb.ReadCanonicalHash(db, 0)
++}
++
++// The lab override sets the block on an existing database; a block at or below the head is a
++// compatibility error (the stored config is no longer the same object as the new one), which
++// core.NewBlockChain turns into a rewind at start-up (TestOysBioEVMExtStartupRewind).
++func TestOysBioEVMExtOverride(t *testing.T) {
++	db, _ := chainWithHead(t, 5)
++	cfg, _, err := SetupGenesisBlockWithOverride(db, triedb.NewDatabase(db, nil), nil, &ChainOverrides{OverrideOysBioEVMExt: u64(100)})
++	if err != nil || cfg.OysBioEVMExtBlock == nil || cfg.OysBioEVMExtBlock.Uint64() != 100 {
++		t.Fatalf("override in the future: cfg %v err %v", cfg.OysBioEVMExtBlock, err)
++	}
++	if stored := rawdb.ReadChainConfig(db, rawdb.ReadCanonicalHash(db, 0)); stored.OysBioEVMExtBlock == nil || stored.OysBioEVMExtBlock.Uint64() != 100 {
++		t.Fatalf("override not stored: %v", stored.OysBioEVMExtBlock)
++	}
++	// Restart without the flag keeps the stored block.
++	cfg, _, err = SetupGenesisBlockWithOverride(db, triedb.NewDatabase(db, nil), nil, nil)
++	if err != nil || cfg.OysBioEVMExtBlock.Uint64() != 100 {
++		t.Fatalf("restart: cfg %v err %v", cfg.OysBioEVMExtBlock, err)
++	}
++	// Moving it to a block the chain has already passed is a compatibility error.
++	_, _, err = SetupGenesisBlockWithOverride(db, triedb.NewDatabase(db, nil), nil, &ChainOverrides{OverrideOysBioEVMExt: u64(3)})
++	var compat *params.ConfigCompatError
++	if !errors.As(err, &compat) || compat.RewindToBlock != 2 {
++		t.Fatalf("override below the head: err %v, want compatibility error rewinding to 2", err)
++	}
++	if stored := rawdb.ReadChainConfig(db, rawdb.ReadCanonicalHash(db, 0)); stored.OysBioEVMExtBlock.Uint64() != 100 {
++		t.Fatalf("an incompatible override must not be stored, stored %v", stored.OysBioEVMExtBlock)
++	}
++}
++
++// Without any override or schedule the stored config is left exactly as it is: what a
++// running OysBio node sees when it starts the new binary.
++func TestOysBioEVMExtNoChangeForRunningNetworks(t *testing.T) {
++	db, ghash := chainWithHead(t, 3)
++	before := rawdb.ReadChainConfig(db, ghash)
++	cfg, hash, err := SetupGenesisBlockWithOverride(db, triedb.NewDatabase(db, nil), nil, nil)
++	if err != nil || hash != ghash || cfg.OysBioEVMExtBlock != nil {
++		t.Fatalf("cfg %v hash %x err %v", cfg.OysBioEVMExtBlock, hash, err)
++	}
++	after := rawdb.ReadChainConfig(db, ghash)
++	if after.OysBioEVMExtBlock != nil || before.ChainID.Cmp(after.ChainID) != 0 {
++		t.Fatal("stored config changed")
++	}
++}
++
++// The schedule bundled with a release applies by genesis hash, at start-up, without a
++// genesis file.
++func TestOysBioEVMExtScheduleAtStartup(t *testing.T) {
++	db, ghash := chainWithHead(t, 3)
++	params.OysBioEVMExtSchedule[ghash] = 50
++	defer delete(params.OysBioEVMExtSchedule, ghash)
++	cfg, _, err := SetupGenesisBlockWithOverride(db, triedb.NewDatabase(db, nil), nil, nil)
++	if err != nil || cfg.OysBioEVMExtBlock == nil || cfg.OysBioEVMExtBlock.Uint64() != 50 {
++		t.Fatalf("schedule not applied: cfg %v err %v", cfg.OysBioEVMExtBlock, err)
++	}
++	// An explicit override wins over the schedule.
++	cfg, _, err = SetupGenesisBlockWithOverride(db, triedb.NewDatabase(db, nil), nil, &ChainOverrides{OverrideOysBioEVMExt: u64(60)})
++	if err != nil || cfg.OysBioEVMExtBlock.Uint64() != 60 {
++		t.Fatalf("override over schedule: cfg %v err %v", cfg.OysBioEVMExtBlock, err)
++	}
++}
++
++// Transient storage is cleared between transactions of one block and the opcodes follow
++// the activation block, on a pre-merge (non-Clique) engine too.
++func TestOysBioEVMExtTransientResetPerTransaction(t *testing.T) {
++	gspec := oysbioGenesis()
++	gspec.Config.OysBioEVMExtBlock = big.NewInt(2)
++	key, _ := crypto.HexToECDSA("b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
++	addr := crypto.PubkeyToAddress(key.PublicKey)
++	gspec.Alloc = types.GenesisAlloc{addr: {Balance: big.NewInt(params.Ether)}}
++	// storage[TLOAD(1)+1] = 1; TSTORE(1, 1): the second transaction would write slot 2 if
++	// transient storage survived the first one.
++	runtime := []byte{byte(vm.PUSH1), 1, byte(vm.PUSH1), 1, byte(vm.PUSH1), 1, byte(vm.TLOAD), byte(vm.ADD), byte(vm.SSTORE),
++		byte(vm.PUSH1), 1, byte(vm.PUSH1), 1, byte(vm.TSTORE), byte(vm.STOP)}
++	n := byte(len(runtime))
++	initcode := append([]byte{byte(vm.PUSH1), n, byte(vm.PUSH1), 12, byte(vm.PUSH1), 0, byte(vm.CODECOPY), byte(vm.PUSH1), n, byte(vm.PUSH1), 0, byte(vm.RETURN)}, runtime...)
++	contract := crypto.CreateAddress(addr, 0)
++	signer := types.LatestSigner(gspec.Config)
++	_, blocks, receipts := GenerateChainWithGenesis(gspec, ethash.NewFaker(), 2, func(i int, b *BlockGen) {
++		send := func(to *common.Address, data []byte) {
++			tx, _ := types.SignNewTx(key, signer, &types.DynamicFeeTx{ChainID: gspec.Config.ChainID, Nonce: b.TxNonce(addr), GasFeeCap: big.NewInt(params.InitialBaseFee * 2), Gas: 100_000, To: to, Data: data})
++			b.AddTx(tx)
++		}
++		if i == 0 {
++			send(nil, initcode)
++			send(&contract, nil) // block 1: before activation, fails
++		} else {
++			send(&contract, nil) // block 2: activation block
++			send(&contract, nil)
++		}
++	})
++	if receipts[0][0].Status != types.ReceiptStatusSuccessful || receipts[0][1].Status != types.ReceiptStatusFailed {
++		t.Fatalf("block 1 statuses %d %d", receipts[0][0].Status, receipts[0][1].Status)
++	}
++	if receipts[1][0].Status != types.ReceiptStatusSuccessful || receipts[1][1].Status != types.ReceiptStatusSuccessful {
++		t.Fatalf("block 2 statuses %d %d", receipts[1][0].Status, receipts[1][1].Status)
++	}
++	db := rawdb.NewMemoryDatabase()
++	bc, _ := NewBlockChain(db, nil, gspec, nil, ethash.NewFaker(), vm.Config{}, nil, nil)
++	defer bc.Stop()
++	if _, err := bc.InsertChain(blocks); err != nil {
++		t.Fatal(err)
++	}
++	st, _ := bc.State()
++	if st.GetState(contract, common.BigToHash(big.NewInt(1))) != common.BigToHash(big.NewInt(1)) || st.GetState(contract, common.BigToHash(big.NewInt(2))) != (common.Hash{}) {
++		t.Fatalf("transient storage was not cleared between transactions")
++	}
++}
++
++// Regression: transient storage never leaks between transactions, whatever the previous transaction did
++// (succeeded, reverted, halted exceptionally, used another sender or contract, or left a value behind after
++// two calls in one transaction), within one block and across blocks. It does persist within a transaction.
++func TestOysBioEVMExtTransientNoLeakAcrossTransactions(t *testing.T) {
++	// R: storage[calldata[0:32]] = TLOAD(1) + 100; TSTORE(1, 0xBEEF); then by calldata[32:64]:
++	// 0 STOP, 1 REVERT, 2 INVALID.
++	recorder := []byte{
++		0x60, 0x01, 0x5c, 0x60, 0x64, 0x01, 0x5f, 0x35, 0x55, // storage[idx] = TLOAD(1) + 100
++		0x61, 0xbe, 0xef, 0x60, 0x01, 0x5d, // TSTORE(1, 0xBEEF)
++		0x60, 0x20, 0x35, 0x80, 0x60, 0x01, 0x14, 0x60, 0x20, 0x57, // mode == 1 -> 0x20
++		0x60, 0x02, 0x14, 0x60, 0x24, 0x57, // mode == 2 -> 0x24
++		0x00,
++		0x5b, 0x5f, 0x5f, 0xfd, // 0x20: REVERT
++		0x5b, 0xfe, // 0x24: INVALID
++	}
++	var (
++		r1 = common.HexToAddress("0xaa00")
++		r2 = common.HexToAddress("0xbb00")
++		h  = common.HexToAddress("0xcc00")
++	)
++	// H: calls R with idx 50 and then idx 51 in the same transaction.
++	twice := []byte{0x60, 0x32, 0x5f, 0x52, 0x5f, 0x60, 0x20, 0x52}
++	for _, idx := range []byte{50, 51} {
++		twice = append(twice, 0x60, idx, 0x5f, 0x52, 0x5f, 0x5f, 0x60, 0x40, 0x5f, 0x5f, 0x73)
++		twice = append(twice, r1.Bytes()...)
++		twice = append(twice, 0x5a, 0xf1, 0x50)
++	}
++	twice = append(twice, 0x00)
++
++	k1, _ := crypto.HexToECDSA("b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
++	k2, _ := crypto.HexToECDSA("8a1f9a8f95be41cd7ccb6168179afb4504aefe388d1e14474d32c45c72ce7b7a")
++	a1, a2 := crypto.PubkeyToAddress(k1.PublicKey), crypto.PubkeyToAddress(k2.PublicKey)
++	gspec := oysbioGenesis()
++	gspec.Config.OysBioEVMExtBlock = big.NewInt(1)
++	gspec.Alloc = types.GenesisAlloc{
++		a1: {Balance: big.NewInt(params.Ether)}, a2: {Balance: big.NewInt(params.Ether)},
++		r1: {Code: recorder}, r2: {Code: recorder}, h: {Code: twice},
++	}
++	signer := types.LatestSigner(gspec.Config)
++	call := func(idx, mode byte) []byte {
++		return append(common.LeftPadBytes([]byte{idx}, 32), common.LeftPadBytes([]byte{mode}, 32)...)
++	}
++	type txSpec struct {
++		key  *ecdsa.PrivateKey
++		to   common.Address
++		data []byte
++	}
++	blocks := [][]txSpec{
++		{
++			{k1, r1, call(0, 0)}, {k1, r1, call(1, 1)}, {k2, r1, call(2, 0)}, {k1, r1, call(3, 2)},
++			{k2, r2, call(4, 0)}, {k1, r1, call(5, 0)}, {k2, h, nil}, {k1, r1, call(7, 0)},
++		},
++		{{k2, r1, call(8, 0)}},
++	}
++	_, chain, receipts := GenerateChainWithGenesis(gspec, ethash.NewFaker(), len(blocks), func(i int, b *BlockGen) {
++		for _, s := range blocks[i] {
++			from := crypto.PubkeyToAddress(s.key.PublicKey)
++			to := s.to
++			tx, _ := types.SignNewTx(s.key, signer, &types.DynamicFeeTx{ChainID: gspec.Config.ChainID, Nonce: b.TxNonce(from), GasFeeCap: big.NewInt(params.InitialBaseFee * 2), Gas: 200_000, To: &to, Data: s.data})
++			b.AddTx(tx)
++		}
++	})
++	wantStatus := []uint64{1, 0, 1, 0, 1, 1, 1, 1}
++	for i, r := range receipts[0] {
++		if r.Status != wantStatus[i] {
++			t.Fatalf("block 1 tx %d status %d, want %d", i, r.Status, wantStatus[i])
++		}
++	}
++	bc, _ := NewBlockChain(rawdb.NewMemoryDatabase(), nil, gspec, nil, ethash.NewFaker(), vm.Config{}, nil, nil)
++	defer bc.Stop()
++	if _, err := bc.InsertChain(chain); err != nil {
++		t.Fatal(err)
++	}
++	st, _ := bc.State()
++	slot := func(a common.Address, i int64) uint64 {
++		return st.GetState(a, common.BigToHash(big.NewInt(i))).Big().Uint64()
++	}
++	for _, i := range []int64{0, 2, 5, 7, 8, 50} {
++		if v := slot(r1, i); v != 100 {
++			t.Errorf("tx recording idx %d saw transient value %d (want 0): leak between transactions", i, int64(v)-100)
++		}
++	}
++	if v := slot(r2, 4); v != 100 {
++		t.Errorf("second contract saw transient value %d", int64(v)-100)
++	}
++	if v := slot(r1, 51); v != 0xbeef+100 {
++		t.Errorf("within one transaction the second call must see 0xBEEF, saw %d", int64(v)-100)
++	}
++	for _, i := range []int64{1, 3} {
++		if v := slot(r1, i); v != 0 {
++			t.Errorf("reverted transaction %d must leave no storage, has %d", i, v)
++		}
++	}
++}
++
++// Validation finding V-1: for a scheduled network the release is authoritative. A later
++// release can postpone a block that has not been reached, a move to or below the head is a
++// compatibility error, a release without the entry keeps the stored block, and the shared
++// built-in default config is never modified on the way.
++func TestOysBioEVMExtScheduleAuthoritative(t *testing.T) {
++	db, ghash := chainWithHead(t, 3)
++	tdb := triedb.NewDatabase(db, nil)
++	defer delete(params.OysBioEVMExtSchedule, ghash)
++	start := func(block uint64) (*params.ChainConfig, error) {
++		params.OysBioEVMExtSchedule[ghash] = block
++		cfg, _, err := SetupGenesisBlockWithOverride(db, tdb, nil, nil)
++		return cfg, err
++	}
++	storedBlock := func() *big.Int { return rawdb.ReadChainConfig(db, ghash).OysBioEVMExtBlock }
++	if cfg, err := start(50); err != nil || cfg.OysBioEVMExtBlock.Uint64() != 50 || storedBlock().Uint64() != 50 {
++		t.Fatalf("first release: cfg %v err %v", cfg, err)
++	}
++	if cfg, err := start(80); err != nil || cfg.OysBioEVMExtBlock.Uint64() != 80 || storedBlock().Uint64() != 80 {
++		t.Fatalf("postponing release: cfg %v err %v stored %v", cfg, err, storedBlock())
++	}
++	var compat *params.ConfigCompatError
++	if _, err := start(3); !errors.As(err, &compat) || compat.RewindToBlock != 2 || storedBlock().Uint64() != 80 {
++		t.Fatalf("release moving the block to the head: err %v stored %v", err, storedBlock())
++	}
++	delete(params.OysBioEVMExtSchedule, ghash)
++	if cfg, _, err := SetupGenesisBlockWithOverride(db, tdb, nil, nil); err != nil || cfg.OysBioEVMExtBlock.Uint64() != 80 {
++		t.Fatalf("release without the entry: cfg %v err %v", cfg, err)
++	}
++	if params.AllEthashProtocolChanges.OysBioEVMExtBlock != nil {
++		t.Fatalf("the built-in default config was modified: %v", params.AllEthashProtocolChanges.OysBioEVMExtBlock)
++	}
++}
++
++// At node start-up a block at or below the head is not accepted silently: core.NewBlockChain
++// turns the compatibility error into a rewind to the block before it, or further back to the
++// newest block whose state is on disk (upstream behaviour for a late upgrade), and stores the
++// new config; the node then re-imports from there.
++func TestOysBioEVMExtStartupRewind(t *testing.T) {
++	db, ghash := chainWithHead(t, 5)
++	bc, err := NewBlockChain(db, nil, nil, &ChainOverrides{OverrideOysBioEVMExt: u64(3)}, ethash.NewFaker(), vm.Config{}, nil, nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer bc.Stop()
++	// Rewound to 2 or, without the state of block 2 on disk (non-archive), further back to the
++	// newest block whose state is there; the chain is then re-imported under the new config.
++	if head := bc.CurrentBlock().Number.Uint64(); head > 2 {
++		t.Fatalf("head %d after start-up with the block at 3, want a rewind to 2 or below", head)
++	}
++	if b := rawdb.ReadChainConfig(db, ghash).OysBioEVMExtBlock; b == nil || b.Uint64() != 3 {
++		t.Fatalf("stored block %v, want 3", b)
++	}
++}
++
++// Validation finding V-3: upstream lets a fork block moved to 0 or 1 through without a rewind
++// when the chain is past it. For the extension that would mark history as executed with the
++// new opcodes, so it is refused; a fresh database (head 0) may still use block 0.
++func TestOysBioEVMExtRefuseLowBlock(t *testing.T) {
++	db, ghash := chainWithHead(t, 5)
++	for _, b := range []uint64{0, 1} {
++		if _, _, err := SetupGenesisBlockWithOverride(db, triedb.NewDatabase(db, nil), nil, &ChainOverrides{OverrideOysBioEVMExt: u64(b)}); err == nil {
++			t.Fatalf("block %d on a chain at 5 accepted", b)
++		}
++		if _, err := NewBlockChain(db, nil, nil, &ChainOverrides{OverrideOysBioEVMExt: u64(b)}, ethash.NewFaker(), vm.Config{}, nil, nil); err == nil {
++			t.Fatalf("node started with block %d on a chain at 5", b)
++		}
++		if s := rawdb.ReadChainConfig(db, ghash).OysBioEVMExtBlock; s != nil {
++			t.Fatalf("refused block %d was stored as %v", b, s)
++		}
++	}
++	fresh, _ := chainWithHead(t, 0)
++	if cfg, _, err := SetupGenesisBlockWithOverride(fresh, triedb.NewDatabase(fresh, nil), nil, &ChainOverrides{OverrideOysBioEVMExt: u64(0)}); err != nil || cfg.OysBioEVMExtBlock.Sign() != 0 {
++		t.Fatalf("fresh database with block 0: cfg %v err %v", cfg, err)
++	}
++}
++
++// Validation finding V-2: the fork-order check (extension only on pre-merge networks) runs on
++// the configuration the network actually uses (stored config plus overrides), not only on the
++// built-in default.
++func TestOysBioEVMExtForkOrderOnStoredConfig(t *testing.T) {
++	gspec := oysbioGenesis()
++	gspec.Config.TerminalTotalDifficulty = new(big.Int).Lsh(common.Big1, 100)
++	db, ghash := chainWithGenesis(t, 2, gspec)
++	if _, _, err := SetupGenesisBlockWithOverride(db, triedb.NewDatabase(db, nil), nil, &ChainOverrides{OverrideOysBioEVMExt: u64(100)}); err == nil {
++		t.Fatal("extension accepted on a network with terminalTotalDifficulty")
++	}
++	if s := rawdb.ReadChainConfig(db, ghash).OysBioEVMExtBlock; s != nil {
++		t.Fatalf("refused config stored: %v", s)
++	}
++}
+diff --git a/core/state/oysbio_transient_test.go b/core/state/oysbio_transient_test.go
+new file mode 100644
+index 0000000..a490d9b
+--- /dev/null
++++ b/core/state/oysbio_transient_test.go
+@@ -0,0 +1,53 @@
++// Copyright 2026 OysBio Chain contributors
++// This file is part of the go-ethereum library, under the GNU LGPL v3 (see COPYING.LESSER).
++
++package state
++
++import (
++	"testing"
++
++	"github.com/ethereum/go-ethereum/common"
++	"github.com/ethereum/go-ethereum/core/rawdb"
++	"github.com/ethereum/go-ethereum/core/types"
++	"github.com/ethereum/go-ethereum/params"
++)
++
++// Transient storage (EIP-1153, used by the OysBio EVM extension) as the state database keeps it:
++// a copy (miner pending state, RPC) gets its own map, Prepare starts every transaction empty,
++// a revert restores the previous value, and transient writes never reach the state root.
++func TestOysBioTransientStateDB(t *testing.T) {
++	s, _ := New(types.EmptyRootHash, NewDatabase(rawdb.NewMemoryDatabase()), nil)
++	addr, key := common.Address{0xaa}, common.Hash{0x01}
++	one, two := common.Hash{0x11}, common.Hash{0x22}
++	s.SetTransientState(addr, key, one)
++
++	cpy := s.Copy()
++	cpy.SetTransientState(addr, key, two)
++	if got := s.GetTransientState(addr, key); got != one {
++		t.Fatalf("write in a copy changed the original: %x", got)
++	}
++	if got := cpy.GetTransientState(addr, key); got != two {
++		t.Fatalf("copy reads %x", got)
++	}
++
++	snap := s.Snapshot()
++	s.SetTransientState(addr, key, two)
++	s.RevertToSnapshot(snap)
++	if got := s.GetTransientState(addr, key); got != one {
++		t.Fatalf("revert left %x", got)
++	}
++
++	root := s.IntermediateRoot(true)
++	s.SetTransientState(common.Address{0xbb}, key, two)
++	if s.IntermediateRoot(true) != root {
++		t.Fatal("a transient write changed the state root")
++	}
++
++	s.Prepare(params.Rules{IsBerlin: true, IsLondon: true, IsOysBioEVMExt: true}, common.Address{1}, common.Address{}, nil, nil, nil)
++	if got := s.GetTransientState(addr, key); got != (common.Hash{}) {
++		t.Fatalf("Prepare (start of a transaction) left %x", got)
++	}
++	if got := cpy.GetTransientState(addr, key); got != two {
++		t.Fatalf("Prepare on the original cleared the copy: %x", got)
++	}
++}
+diff --git a/core/vm/oysbio_evmext_test.go b/core/vm/oysbio_evmext_test.go
+new file mode 100644
+index 0000000..ca8488c
+--- /dev/null
++++ b/core/vm/oysbio_evmext_test.go
+@@ -0,0 +1,108 @@
++// Copyright 2026 OysBio Chain contributors
++// This file is part of the go-ethereum library, under the GNU LGPL v3 (see COPYING.LESSER).
++
++package vm
++
++import (
++	"math/big"
++	"reflect"
++	"testing"
++
++	"github.com/ethereum/go-ethereum/common"
++	"github.com/ethereum/go-ethereum/core/rawdb"
++	"github.com/ethereum/go-ethereum/core/state"
++	"github.com/ethereum/go-ethereum/core/types"
++	"github.com/ethereum/go-ethereum/params"
++	"github.com/holiman/uint256"
++)
++
++func oysbioTestConfig(ext int64) *params.ChainConfig {
++	z := big.NewInt(0)
++	cfg := &params.ChainConfig{
++		ChainID: big.NewInt(69791), HomesteadBlock: z, EIP150Block: z, EIP155Block: z, EIP158Block: z,
++		ByzantiumBlock: z, ConstantinopleBlock: z, PetersburgBlock: z, IstanbulBlock: z, MuirGlacierBlock: z,
++		BerlinBlock: z, LondonBlock: z, ArrowGlacierBlock: z, GrayGlacierBlock: z,
++		Clique: &params.CliqueConfig{Period: 3, Epoch: 30000, FallbackDelay: 6},
++	}
++	if ext >= 0 {
++		cfg.OysBioEVMExtBlock = big.NewInt(ext)
++	}
++	return cfg
++}
++
++func fnPtr(f interface{}) uintptr {
++	if f == nil || reflect.ValueOf(f).IsNil() {
++		return 0
++	}
++	return reflect.ValueOf(f).Pointer()
++}
++
++func sameOperation(a, b *operation) bool {
++	return fnPtr(a.execute) == fnPtr(b.execute) && a.constantGas == b.constantGas && fnPtr(a.dynamicGas) == fnPtr(b.dynamicGas) &&
++		a.minStack == b.minStack && a.maxStack == b.maxStack && fnPtr(a.memorySize) == fnPtr(b.memorySize)
++}
++
++// The extension is exactly London plus PUSH0, MCOPY, TLOAD and TSTORE, each identical to
++// its upstream Shanghai/Cancun definition; every other opcode is unchanged from London.
++func TestOysBioEVMExtInstructionSet(t *testing.T) {
++	added := map[OpCode]*operation{PUSH0: shanghaiInstructionSet[PUSH0], MCOPY: cancunInstructionSet[MCOPY], TLOAD: cancunInstructionSet[TLOAD], TSTORE: cancunInstructionSet[TSTORE]}
++	undefined := fnPtr(executionFunc(opUndefined))
++	for i := 0; i < 256; i++ {
++		op := OpCode(i)
++		got := oysbioEVMExtInstructionSet[op]
++		if want, ok := added[op]; ok {
++			if fnPtr(londonInstructionSet[op].execute) != undefined {
++				t.Fatalf("%v unexpectedly defined in London", op)
++			}
++			if !sameOperation(got, want) {
++				t.Errorf("%v differs from the upstream EIP definition", op)
++			}
++			continue
++		}
++		if !sameOperation(got, londonInstructionSet[op]) {
++			t.Errorf("%v differs from London", op)
++		}
++	}
++	// Gas constants required by the EIPs.
++	for op, gas := range map[OpCode]uint64{PUSH0: 2, MCOPY: 3, TLOAD: 100, TSTORE: 100} {
++		if c := oysbioEVMExtInstructionSet[op].constantGas; c != gas {
++			t.Errorf("%v constant gas %d, want %d", op, c, gas)
++		}
++	}
++	// Left out on purpose.
++	for _, op := range []OpCode{BLOBHASH, BLOBBASEFEE} {
++		if fnPtr(oysbioEVMExtInstructionSet[op].execute) != undefined {
++			t.Errorf("%v must stay undefined", op)
++		}
++	}
++	if fnPtr(oysbioEVMExtInstructionSet[SELFDESTRUCT].execute) != fnPtr(executionFunc(opSelfdestruct)) {
++		t.Error("SELFDESTRUCT must keep its London semantics (no EIP-6780)")
++	}
++	if fnPtr(oysbioEVMExtInstructionSet[CREATE].dynamicGas) != fnPtr(gasFunc(gasCreate)) || fnPtr(oysbioEVMExtInstructionSet[CREATE2].dynamicGas) != fnPtr(gasFunc(gasCreate2)) {
++		t.Error("CREATE/CREATE2 gas must stay London (no EIP-3860 initcode metering)")
++	}
++}
++
++func newTestEVM(cfg *params.ChainConfig, block int64) *EVM {
++	statedb, _ := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
++	ctx := BlockContext{BlockNumber: big.NewInt(block), Time: 1, Difficulty: big.NewInt(2), BaseFee: big.NewInt(7),
++		CanTransfer: func(StateDB, common.Address, *uint256.Int) bool { return true }, Transfer: func(StateDB, common.Address, common.Address, *uint256.Int) {}}
++	return NewEVM(ctx, TxContext{}, statedb, cfg, Config{})
++}
++
++// The interpreter selects the extension table exactly from the activation block on, on
++// non-merged (Clique, difficulty 1 or 2) blocks.
++func TestOysBioEVMExtSelection(t *testing.T) {
++	cfg := oysbioTestConfig(10)
++	for _, tc := range []struct {
++		block int64
++		want  *JumpTable
++	}{{0, &londonInstructionSet}, {9, &londonInstructionSet}, {10, &oysbioEVMExtInstructionSet}, {11, &oysbioEVMExtInstructionSet}} {
++		if got := newTestEVM(cfg, tc.block).interpreter.table; got != tc.want {
++			t.Errorf("block %d: wrong instruction set", tc.block)
++		}
++	}
++	if newTestEVM(oysbioTestConfig(-1), 1<<40).interpreter.table != &londonInstructionSet {
++		t.Error("unscheduled chain must stay on London")
++	}
++}
+diff --git a/core/vm/runtime/oysbio_evmext_test.go b/core/vm/runtime/oysbio_evmext_test.go
+new file mode 100644
+index 0000000..bafe774
+--- /dev/null
++++ b/core/vm/runtime/oysbio_evmext_test.go
+@@ -0,0 +1,490 @@
++// Copyright 2026 OysBio Chain contributors
++// This file is part of the go-ethereum library, under the GNU LGPL v3 (see COPYING.LESSER).
++
++package runtime
++
++import (
++	"bytes"
++	"errors"
++	"math/big"
++	"testing"
++
++	"github.com/ethereum/go-ethereum/common"
++	"github.com/ethereum/go-ethereum/core/rawdb"
++	"github.com/ethereum/go-ethereum/core/state"
++	"github.com/ethereum/go-ethereum/core/types"
++	"github.com/ethereum/go-ethereum/core/vm"
++	"github.com/ethereum/go-ethereum/params"
++	"github.com/holiman/uint256"
++)
++
++const extBlock = 100
++
++func oysbioChain() *params.ChainConfig {
++	z := big.NewInt(0)
++	return &params.ChainConfig{
++		ChainID: big.NewInt(69791), HomesteadBlock: z, EIP150Block: z, EIP155Block: z, EIP158Block: z,
++		ByzantiumBlock: z, ConstantinopleBlock: z, PetersburgBlock: z, IstanbulBlock: z, MuirGlacierBlock: z,
++		BerlinBlock: z, LondonBlock: z, ArrowGlacierBlock: z, GrayGlacierBlock: z,
++		Clique:            &params.CliqueConfig{Period: 3, Epoch: 30000, FallbackDelay: 6},
++		OysBioEVMExtBlock: big.NewInt(extBlock),
++	}
++}
++
++// assemble is a tiny assembler: bytes, opcodes, and labels ("@name" marks a JUMPDEST,
++// ">name" pushes its offset with PUSH1).
++func assemble(t *testing.T, parts ...interface{}) []byte {
++	t.Helper()
++	labels := map[string]int{}
++	pc := 0
++	for _, p := range parts {
++		switch v := p.(type) {
++		case vm.OpCode:
++			pc++
++		case []byte:
++			pc += len(v)
++		case string:
++			if v[0] == '@' {
++				labels[v[1:]] = pc
++				pc++
++			} else {
++				pc += 2
++			}
++		default:
++			// DUPn and SWAPn are untyped constants in core/vm/opcodes.go: wrap them in vm.OpCode.
++			t.Fatalf("assemble: unsupported part %T (%v)", p, p)
++		}
++	}
++	var out []byte
++	for _, p := range parts {
++		switch v := p.(type) {
++		case vm.OpCode:
++			out = append(out, byte(v))
++		case []byte:
++			out = append(out, v...)
++		case string:
++			if v[0] == '@' {
++				out = append(out, byte(vm.JUMPDEST))
++			} else {
++				out = append(out, byte(vm.PUSH1), byte(labels[v[1:]]))
++			}
++		}
++	}
++	return out
++}
++
++func push1(b byte) []byte { return []byte{byte(vm.PUSH1), b} }
++
++type world struct {
++	evm   *vm.EVM
++	state *state.StateDB
++	rules params.Rules
++}
++
++var sender = common.HexToAddress("0x5e4de2")
++
++func newWorld(block int64) *world {
++	statedb, _ := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
++	cfg := oysbioChain()
++	ctx := vm.BlockContext{
++		CanTransfer: func(vm.StateDB, common.Address, *uint256.Int) bool { return true },
++		Transfer:    func(vm.StateDB, common.Address, common.Address, *uint256.Int) {},
++		GetHash:     func(uint64) common.Hash { return common.Hash{} },
++		BlockNumber: big.NewInt(block), Time: 1_800_000_000, Difficulty: big.NewInt(2), GasLimit: 30_000_000, BaseFee: big.NewInt(7),
++	}
++	w := &world{state: statedb, evm: vm.NewEVM(ctx, vm.TxContext{Origin: sender, GasPrice: big.NewInt(7)}, statedb, cfg, vm.Config{})}
++	w.rules = cfg.Rules(ctx.BlockNumber, false, ctx.Time)
++	w.newTx()
++	return w
++}
++
++// newTx starts a new transaction: Prepare clears transient storage (EIP-1153).
++func (w *world) newTx() {
++	w.state.Prepare(w.rules, sender, common.Address{}, nil, vm.ActivePrecompiles(w.rules), nil)
++}
++
++func (w *world) deploy(addr common.Address, code []byte) common.Address {
++	w.state.SetCode(addr, code)
++	return addr
++}
++
++func (w *world) call(to common.Address, input []byte, gas uint64) ([]byte, uint64, error) {
++	ret, left, err := w.evm.Call(vm.AccountRef(sender), to, input, gas, uint256.NewInt(0))
++	return ret, gas - left, err
++}
++
++var (
++	addrA = common.HexToAddress("0xa000")
++	addrB = common.HexToAddress("0xb000")
++)
++
++func word(b ...byte) []byte { return common.LeftPadBytes(b, 32) }
++
++// Every new opcode is invalid before the activation block (all gas of the frame is
++// consumed, as for any invalid opcode) and valid from the activation block on.
++func TestOysBioEVMExtActivationBoundary(t *testing.T) {
++	programs := map[vm.OpCode][]byte{
++		vm.PUSH0:  {byte(vm.PUSH0), byte(vm.STOP)},
++		vm.MCOPY:  {byte(vm.PUSH1), 0, byte(vm.PUSH1), 0, byte(vm.PUSH1), 0, byte(vm.MCOPY), byte(vm.STOP)},
++		vm.TLOAD:  {byte(vm.PUSH1), 1, byte(vm.TLOAD), byte(vm.STOP)},
++		vm.TSTORE: {byte(vm.PUSH1), 1, byte(vm.PUSH1), 1, byte(vm.TSTORE), byte(vm.STOP)},
++	}
++	for op, code := range programs {
++		for _, block := range []int64{0, extBlock - 1} {
++			w := newWorld(block)
++			_, used, err := w.call(w.deploy(addrA, code), nil, 50_000)
++			var inv *vm.ErrInvalidOpCode
++			if !errors.As(err, &inv) || err.Error() != "invalid opcode: "+op.String() {
++				t.Errorf("%v at block %d: err %v, want invalid opcode", op, block, err)
++			}
++			if used != 50_000 {
++				t.Errorf("%v at block %d: used %d gas, want all 50000", op, block, used)
++			}
++		}
++		for _, block := range []int64{extBlock, extBlock + 1, 1 << 40} {
++			w := newWorld(block)
++			if _, _, err := w.call(w.deploy(addrA, code), nil, 50_000); err != nil {
++				t.Errorf("%v at block %d: %v", op, block, err)
++			}
++		}
++	}
++	// Opcodes outside the extension stay invalid after activation.
++	for _, op := range []vm.OpCode{vm.BLOBHASH, vm.BLOBBASEFEE} {
++		w := newWorld(extBlock)
++		_, _, err := w.call(w.deploy(addrA, []byte{byte(vm.PUSH1), 0, byte(op), byte(vm.STOP)}), nil, 50_000)
++		if err == nil || err.Error() != "invalid opcode: "+op.String() {
++			t.Errorf("%v after activation: err %v, want invalid opcode", op, err)
++		}
++	}
++}
++
++// EIP-3855: PUSH0 pushes zero and costs 2 gas.
++func TestOysBioEVMExtPush0(t *testing.T) {
++	w := newWorld(extBlock)
++	// PUSH0 PUSH0 MSTORE PUSH1 32 PUSH0 RETURN: 2 + 2 + (3 + 3 memory) + 3 + 2 + 0 = 15 gas
++	ret, used, err := w.call(w.deploy(addrA, assemble(t, vm.PUSH0, vm.PUSH0, vm.MSTORE, push1(32), vm.PUSH0, vm.RETURN)), nil, 100_000)
++	if err != nil || !bytes.Equal(ret, word()) || used != 15 {
++		t.Fatalf("ret %x used %d err %v", ret, used, err)
++	}
++	// Stack limit: 1024 PUSH0 fit, 1025 overflow.
++	ok := append(bytes.Repeat([]byte{byte(vm.PUSH0)}, 1024), byte(vm.STOP))
++	if _, _, err := w.call(w.deploy(addrA, ok), nil, 100_000); err != nil {
++		t.Fatalf("1024 PUSH0: %v", err)
++	}
++	over := append(bytes.Repeat([]byte{byte(vm.PUSH0)}, 1025), byte(vm.STOP))
++	if _, _, err := w.call(w.deploy(addrB, over), nil, 100_000); err == nil {
++		t.Fatal("1025 PUSH0 must overflow the stack")
++	}
++	// Jump-destination analysis: PUSH0 has no immediate, so a JUMPDEST right after it is valid.
++	code := assemble(t, ">dest", vm.JUMP, vm.PUSH0, "@dest", vm.STOP)
++	if _, _, err := w.call(w.deploy(addrA, code), nil, 100_000); err != nil {
++		t.Fatalf("jump after PUSH0: %v", err)
++	}
++}
++
++// EIP-5656: the four examples of the EIP, with 3 + 3 * words gas and memory expansion.
++func TestOysBioEVMExtMcopy(t *testing.T) {
++	seq := make([]byte, 32)
++	for i := range seq {
++		seq[i] = byte(i)
++	}
++	nine := append([]byte{0, 1, 2, 3, 4, 5, 6, 7, 8}, make([]byte, 23)...)
++	for _, tc := range []struct {
++		name          string
++		setup         []byte // memory before
++		dst, src, len byte
++		want          []byte // memory after, first 32 bytes
++	}{
++		{"0 32 32", append(make([]byte, 32), seq...), 0, 32, 32, seq},
++		{"0 0 32", seq, 0, 0, 32, seq},
++		{"0 1 8", nine, 0, 1, 8, append([]byte{1, 2, 3, 4, 5, 6, 7, 8, 8}, make([]byte, 23)...)},
++		{"1 0 8", nine, 1, 0, 8, append([]byte{0, 0, 1, 2, 3, 4, 5, 6, 7}, make([]byte, 23)...)}, // byte 8 (0x08) is overwritten by 0x07
++	} {
++		var parts []interface{}
++		for off := 0; off < len(tc.setup); off += 32 {
++			parts = append(parts, vm.PUSH32, tc.setup[off:off+32], push1(byte(off)), vm.MSTORE)
++		}
++		parts = append(parts, push1(tc.len), push1(tc.src), push1(tc.dst), vm.MCOPY, push1(32), vm.PUSH0, vm.RETURN)
++		w := newWorld(extBlock)
++		ret, _, err := w.call(w.deploy(addrA, assemble(t, parts...)), nil, 100_000)
++		if err != nil || !bytes.Equal(ret, tc.want) {
++			t.Errorf("MCOPY %s: got %x err %v, want %x", tc.name, ret, err, tc.want)
++		}
++	}
++	// Gas: MCOPY(0, 32, 32) on 64 bytes of memory = 3 + 3 * 1, no expansion.
++	base := assemble(t, push1(1), push1(63), vm.MSTORE8)                                               // memory = 64 bytes: 3 + 3 + (3 + 6)
++	withCopy := assemble(t, push1(1), push1(63), vm.MSTORE8, push1(32), push1(32), vm.PUSH0, vm.MCOPY) // + 3 + 3 + 2 + 6
++	w := newWorld(extBlock)
++	_, g0, _ := w.call(w.deploy(addrA, base), nil, 100_000)
++	_, g1, err := w.call(w.deploy(addrB, withCopy), nil, 100_000)
++	if err != nil || g1-g0 != 3+3+2+6 {
++		t.Errorf("MCOPY gas: %d (err %v), want %d", g1-g0, err, 3+3+2+6)
++	}
++	// Expansion: MCOPY(64, 0, 33) on empty memory expands to 97 bytes (4 words): 3 + 3*2 copy + 12 memory.
++	exp := assemble(t, push1(33), vm.PUSH0, push1(64), vm.MCOPY)
++	_, g2, err := w.call(w.deploy(addrA, exp), nil, 100_000)
++	memCost := uint64(4*3 + 4*4/512)
++	if err != nil || g2 != 3+2+3+3+3*2+memCost {
++		t.Errorf("MCOPY expansion gas %d (err %v), want %d", g2, err, 3+2+3+3+3*2+memCost)
++	}
++	// An absurd length runs out of gas instead of allocating.
++	huge := assemble(t, vm.PUSH32, bytes.Repeat([]byte{0xff}, 32), vm.PUSH0, vm.PUSH0, vm.MCOPY)
++	if _, used, err := w.call(w.deploy(addrB, huge), nil, 1_000_000); err == nil || used != 1_000_000 {
++		t.Errorf("huge MCOPY: used %d err %v, want out of gas", used, err)
++	}
++}
++
++// EIP-1153: TSTORE/TLOAD cost 100 gas each, live for one transaction, belong to the
++// executing contract (DELEGATECALL uses the caller's), are rolled back with a reverted
++// frame, and TSTORE is forbidden in a static context.
++func TestOysBioEVMExtTransientStorage(t *testing.T) {
++	w := newWorld(extBlock)
++	// TSTORE(1, 42); return TLOAD(1).
++	store := assemble(t, push1(42), push1(1), vm.TSTORE, push1(1), vm.TLOAD, vm.PUSH0, vm.MSTORE, push1(32), vm.PUSH0, vm.RETURN)
++	ret, used, err := w.call(w.deploy(addrA, store), nil, 100_000)
++	// 3 + 3 + 100 + 3 + 100 + 2 + 6 + 3 + 2 = 222
++	if err != nil || !bytes.Equal(ret, word(42)) || used != 222 {
++		t.Fatalf("store/load: ret %x used %d err %v", ret, used, err)
++	}
++	load := assemble(t, push1(1), vm.TLOAD, vm.PUSH0, vm.MSTORE, push1(32), vm.PUSH0, vm.RETURN)
++	w.state.SetCode(addrA, load) // same address, same transaction
++	if ret, _, _ := w.call(addrA, nil, 100_000); !bytes.Equal(ret, word(42)) {
++		t.Fatalf("value must survive within the transaction, got %x", ret)
++	}
++	w.newTx()
++	if ret, _, _ := w.call(addrA, nil, 100_000); !bytes.Equal(ret, word()) {
++		t.Fatalf("value must be cleared by a new transaction, got %x", ret)
++	}
++	if ret, _, _ := w.call(w.deploy(addrB, load), nil, 100_000); !bytes.Equal(ret, word()) {
++		t.Fatalf("other contracts must not see it, got %x", ret)
++	}
++
++	// Revert: outer TSTORE(1, 42), calls itself with data; inner TSTORE(1, 99) and REVERT;
++	// outer returns TLOAD(1) = 42.
++	w.newTx()
++	reentrant := assemble(t,
++		vm.CALLDATASIZE, ">inner", vm.JUMPI,
++		push1(42), push1(1), vm.TSTORE,
++		push1(1), vm.PUSH0, vm.MSTORE8, // calldata = 0x01
++		vm.PUSH0, vm.PUSH0, push1(1), vm.PUSH0, vm.PUSH0, vm.ADDRESS, vm.GAS, vm.CALL, vm.POP,
++		push1(1), vm.TLOAD, vm.PUSH0, vm.MSTORE, push1(32), vm.PUSH0, vm.RETURN,
++		"@inner", push1(99), push1(1), vm.TSTORE, vm.PUSH0, vm.PUSH0, vm.REVERT,
++	)
++	if ret, _, err := w.call(w.deploy(addrA, reentrant), nil, 200_000); err != nil || !bytes.Equal(ret, word(42)) {
++		t.Fatalf("revert must roll back TSTORE: ret %x err %v", ret, err)
++	}
++
++	// DELEGATECALL: B stores in A's context.
++	w.newTx()
++	setter := assemble(t, push1(7), push1(1), vm.TSTORE, vm.STOP)
++	w.deploy(addrB, setter)
++	delegator := assemble(t,
++		vm.PUSH0, vm.PUSH0, vm.PUSH0, vm.PUSH0, vm.PUSH32, common.LeftPadBytes(addrB.Bytes(), 32), vm.GAS, vm.DELEGATECALL, vm.POP,
++		push1(1), vm.TLOAD, vm.PUSH0, vm.MSTORE, push1(32), vm.PUSH0, vm.RETURN)
++	if ret, _, err := w.call(w.deploy(addrA, delegator), nil, 200_000); err != nil || !bytes.Equal(ret, word(7)) {
++		t.Fatalf("delegatecall: ret %x err %v", ret, err)
++	}
++	w.state.SetCode(addrB, load)
++	if ret, _, _ := w.call(addrB, nil, 100_000); !bytes.Equal(ret, word()) {
++		t.Fatalf("delegatecall must not write B's own transient storage, got %x", ret)
++	}
++
++	// Static context.
++	w.newTx()
++	if _, _, err := w.evm.StaticCall(vm.AccountRef(sender), w.deploy(addrA, setter), nil, 100_000); !errors.Is(err, vm.ErrWriteProtection) {
++		t.Fatalf("TSTORE in a static call: err %v, want write protection", err)
++	}
++	if _, _, err := w.evm.StaticCall(vm.AccountRef(sender), w.deploy(addrB, load), nil, 100_000); err != nil {
++		t.Fatalf("TLOAD in a static call must work: %v", err)
++	}
++}
++
++// EIP-1153 across call contexts: nested CALL, inner REVERT and exceptional halt (both roll back the inner
++// writes, including writes of deeper calls), CALLCODE and DELEGATECALL (caller's transient storage), and a
++// static context inherited by nested calls (TSTORE fails, TLOAD works).
++func TestOysBioEVMExtTransientContexts(t *testing.T) {
++	var (
++		addrC = common.HexToAddress("0xc000") // writer/getter
++		addrX = common.HexToAddress("0xd000") // middle frame
++		addrY = common.HexToAddress("0xe000") // outer frame
++	)
++	push20 := func(a common.Address) []interface{} { return []interface{}{vm.PUSH20, a.Bytes()} }
++	// C: with calldata, return TLOAD(1); without, TSTORE(1, 42).
++	writer := assemble(t, vm.CALLDATASIZE, ">get", vm.JUMPI, push1(42), push1(1), vm.TSTORE, vm.STOP,
++		"@get", push1(1), vm.TLOAD, vm.PUSH0, vm.MSTORE, push1(32), vm.PUSH0, vm.RETURN)
++	// Middle frame: CALL C (write), then end with `end` (STOP, REVERT or INVALID).
++	middle := func(end ...interface{}) []byte {
++		parts := []interface{}{vm.PUSH0, vm.PUSH0, vm.PUSH0, vm.PUSH0, vm.PUSH0}
++		parts = append(parts, push20(addrC)...)
++		parts = append(parts, vm.GAS, vm.CALL, vm.POP)
++		parts = append(parts, end...)
++		return assemble(t, parts...)
++	}
++	// Outer frame: CALL the middle frame, keeping 0x270000 gas back, then return C's TLOAD(1) through its getter.
++	outer := func() []byte {
++		parts := []interface{}{vm.PUSH0, vm.PUSH0, vm.PUSH0, vm.PUSH0, vm.PUSH0}
++		parts = append(parts, push20(addrX)...)
++		parts = append(parts, push1(0x27), push1(0x10), vm.SHL, vm.GAS, vm.SUB, vm.CALL, vm.POP, // gas: GAS - (0x27 << 16)
++			push1(1), vm.PUSH0, vm.MSTORE8, // calldata 0x01 -> getter
++			push1(32), vm.PUSH0, push1(1), vm.PUSH0, vm.PUSH0)
++		parts = append(parts, push20(addrC)...)
++		parts = append(parts, vm.GAS, vm.CALL, vm.POP, push1(32), vm.PUSH0, vm.RETURN)
++		return assemble(t, parts...)
++	}
++	for _, tc := range []struct {
++		name string
++		end  []interface{}
++		want []byte
++	}{
++		{"nested write kept when every frame succeeds", []interface{}{vm.STOP}, word(42)},
++		{"nested write rolled back when the middle frame reverts", []interface{}{vm.PUSH0, vm.PUSH0, vm.REVERT}, word()},
++		{"nested write rolled back when the middle frame halts exceptionally", []interface{}{vm.INVALID}, word()},
++	} {
++		w := newWorld(extBlock)
++		w.deploy(addrC, writer)
++		w.deploy(addrX, middle(tc.end...))
++		ret, _, err := w.call(w.deploy(addrY, outer()), nil, 3_000_000)
++		if err != nil || !bytes.Equal(ret, tc.want) {
++			t.Errorf("%s: ret %x err %v, want %x", tc.name, ret, err, tc.want)
++		}
++	}
++
++	// CALLCODE runs C's code in the caller's context: the write lands in the caller's transient storage.
++	w := newWorld(extBlock)
++	w.deploy(addrC, writer)
++	callcode := []interface{}{vm.PUSH0, vm.PUSH0, vm.PUSH0, vm.PUSH0, vm.PUSH0}
++	callcode = append(callcode, push20(addrC)...)
++	callcode = append(callcode, vm.GAS, vm.CALLCODE, vm.POP, push1(1), vm.TLOAD, vm.PUSH0, vm.MSTORE, push1(32), vm.PUSH0, vm.RETURN)
++	if ret, _, err := w.call(w.deploy(addrY, assemble(t, callcode...)), nil, 1_000_000); err != nil || !bytes.Equal(ret, word(42)) {
++		t.Fatalf("CALLCODE: ret %x err %v, want 42 in the caller's transient storage", ret, err)
++	}
++	if ret, _, _ := w.call(addrC, []byte{1}, 100_000); !bytes.Equal(ret, word()) {
++		t.Fatalf("CALLCODE must not write C's own transient storage, got %x", ret)
++	}
++
++	// Static context inherited by a nested CALL: C's TSTORE fails, so the inner CALL returns 0.
++	w = newWorld(extBlock)
++	w.deploy(addrC, writer)
++	inner := []interface{}{vm.PUSH0, vm.PUSH0, vm.PUSH0, vm.PUSH0, vm.PUSH0}
++	inner = append(inner, push20(addrC)...)
++	inner = append(inner, vm.GAS, vm.CALL, vm.PUSH0, vm.MSTORE, push1(32), vm.PUSH0, vm.RETURN) // returns the CALL success flag
++	w.deploy(addrX, assemble(t, inner...))
++	static := []interface{}{push1(32), vm.PUSH0, vm.PUSH0, vm.PUSH0}
++	static = append(static, push20(addrX)...)
++	static = append(static, vm.GAS, vm.STATICCALL, vm.POP, push1(32), vm.PUSH0, vm.RETURN)
++	if ret, _, err := w.call(w.deploy(addrY, assemble(t, static...)), nil, 1_000_000); err != nil || !bytes.Equal(ret, word(0)) {
++		t.Fatalf("TSTORE in a nested call of a static context must fail: ret %x err %v", ret, err)
++	}
++	// TLOAD through the same static path works.
++	if ret, _, err := w.evm.StaticCall(vm.AccountRef(sender), addrC, []byte{1}, 100_000); err != nil || !bytes.Equal(ret, word()) {
++		t.Fatalf("TLOAD in a static call: ret %x err %v", ret, err)
++	}
++}
++
++// Outside the three EIPs the extension block is London: a program that uses no new opcode gives the same
++// result, gas and state effect one block before activation (London table) and at activation (extension
++// table). The programs aim at the Shanghai/Cancun rules the extension deliberately leaves out: EIP-3860
++// (initcode size limit and 2 gas per initcode word), EIP-6780 (SELFDESTRUCT) and EIP-3651 (warm COINBASE).
++func TestOysBioEVMExtLondonEquivalence(t *testing.T) {
++	const above = 49_153 // one byte above the EIP-3860 initcode limit
++	stored := func(w *world) string { return w.state.GetState(addrA, common.Hash{}).Hex() }
++	destructed := func(w *world) string {
++		if w.state.HasSelfDestructed(addrA) {
++			return "destructed"
++		}
++		return "alive"
++	}
++	none := func(*world) string { return "" }
++	programs := []struct {
++		name   string
++		code   []byte
++		effect func(*world) string
++	}{
++		{"create-1024", assemble(t, []byte{byte(vm.PUSH2), 0x04, 0x00}, push1(0), push1(0), vm.CREATE, push1(0), vm.SSTORE, vm.STOP), stored},
++		{"create-above-3860-limit", assemble(t, []byte{byte(vm.PUSH3), byte(above >> 16), byte(above >> 8), byte(above & 0xff)}, push1(0), push1(0), vm.CREATE, push1(0), vm.SSTORE, vm.STOP), stored},
++		{"create2-1024", assemble(t, push1(7), []byte{byte(vm.PUSH2), 0x04, 0x00}, push1(0), push1(0), vm.CREATE2, push1(0), vm.SSTORE, vm.STOP), stored},
++		{"selfdestruct-existing", assemble(t, []byte{byte(vm.PUSH20)}, addrB.Bytes(), vm.SELFDESTRUCT), destructed},
++		{"cold-coinbase", assemble(t, vm.COINBASE, vm.BALANCE, vm.POP, vm.STOP), none},
++		{"storage-memory-hash", assemble(t, push1(1), push1(0), vm.SSTORE, push1(0), vm.SLOAD, push1(0), vm.MSTORE, push1(32), push1(0), vm.KECCAK256, push1(0), vm.MSTORE, push1(32), push1(0), vm.RETURN), stored},
++	}
++	type outcome struct {
++		ret    string
++		gas    uint64
++		err    string
++		effect string
++	}
++	run := func(block int64, code []byte, effect func(*world) string) outcome {
++		w := newWorld(block)
++		w.deploy(addrA, code)
++		// The contract exists from an earlier transaction; this one calls it, as a real call to addrA.
++		w.state.Finalise(true)
++		w.state.Prepare(w.rules, sender, common.Address{}, &addrA, vm.ActivePrecompiles(w.rules), nil)
++		ret, gas, err := w.call(addrA, nil, 1_000_000)
++		o := outcome{ret: common.Bytes2Hex(ret), gas: gas, effect: effect(w)}
++		if err != nil {
++			o.err = err.Error()
++		}
++		return o
++	}
++	for _, p := range programs {
++		london, ext := run(extBlock-1, p.code, p.effect), run(extBlock, p.code, p.effect)
++		if london != ext {
++			t.Errorf("%s: London %+v, extension %+v", p.name, london, ext)
++		}
++		if london.err != "" {
++			t.Errorf("%s: unexpected error %s", p.name, london.err)
++		}
++	}
++	// Sanity: the programs do reach the rules in question.
++	if o := run(extBlock, programs[1].code, stored); o.effect == (common.Hash{}).Hex() {
++		t.Errorf("CREATE above the EIP-3860 limit should succeed under London rules, got %+v", o)
++	}
++	if o := run(extBlock, programs[3].code, destructed); o.effect != "destructed" {
++		t.Errorf("SELFDESTRUCT of an existing contract should destroy it under London rules, got %+v", o)
++	}
++}
++
++// EIP-1153 together with the London SELFDESTRUCT, a pairing Ethereum never had (both EIP-1153
++// and EIP-6780 came with Cancun), so no official vector covers it. Within the transaction a
++// transient value survives SELFDESTRUCT (EIP-1153) and the contract cannot be re-created at the
++// same address (the account lives until the transaction ends). After the transaction the account
++// is gone; a metamorphic re-deploy at the same address in a later transaction reads 0.
++func TestOysBioEVMExtTransientSelfdestruct(t *testing.T) {
++	runtimeCode := assemble(t,
++		push1(0), vm.CALLDATALOAD, push1(0xf8), vm.SHR, // selector = first calldata byte
++		vm.OpCode(vm.DUP1), push1(1), vm.EQ, ">store", vm.JUMPI,
++		push1(2), vm.EQ, ">load", vm.JUMPI,
++		vm.STOP,
++		"@store", vm.POP, push1(0x42), push1(0), vm.TSTORE, []byte{byte(vm.PUSH20)}, addrB.Bytes(), vm.SELFDESTRUCT,
++		"@load", push1(0), vm.TLOAD, push1(0), vm.MSTORE, push1(32), push1(0), vm.RETURN)
++	n := byte(len(runtimeCode))
++	initcode := append([]byte{byte(vm.PUSH1), n, byte(vm.PUSH1), 12, byte(vm.PUSH1), 0, byte(vm.CODECOPY), byte(vm.PUSH1), n, byte(vm.PUSH1), 0, byte(vm.RETURN)}, runtimeCode...)
++	factory, salt := vm.AccountRef(common.HexToAddress("0xfac7")), uint256.NewInt(7)
++
++	w := newWorld(extBlock)
++	endTx := func() { w.state.Finalise(true); w.newTx() }
++	_, target, _, err := w.evm.Create2(factory, initcode, 1_000_000, uint256.NewInt(0), salt)
++	if err != nil {
++		t.Fatalf("deploy: %v", err)
++	}
++	endTx()
++	if _, _, err := w.call(target, []byte{1}, 100_000); err != nil || !w.state.HasSelfDestructed(target) {
++		t.Fatalf("TSTORE then SELFDESTRUCT: err %v destructed %v", err, w.state.HasSelfDestructed(target))
++	}
++	if ret, _, err := w.call(target, []byte{2}, 100_000); err != nil || !bytes.Equal(ret, word(0x42)) {
++		t.Fatalf("same transaction after SELFDESTRUCT: TLOAD %x err %v, want 0x42", ret, err)
++	}
++	if _, _, _, err := w.evm.Create2(factory, initcode, 1_000_000, uint256.NewInt(0), salt); !errors.Is(err, vm.ErrContractAddressCollision) {
++		t.Fatalf("re-creation in the same transaction: err %v, want a collision", err)
++	}
++	endTx()
++	if w.state.GetCodeSize(target) != 0 {
++		t.Fatal("account not removed at the end of the transaction")
++	}
++	if _, again, _, err := w.evm.Create2(factory, initcode, 1_000_000, uint256.NewInt(0), salt); err != nil || again != target {
++		t.Fatalf("re-deploy in a later transaction: %v %v", again, err)
++	}
++	if ret, _, err := w.call(target, []byte{2}, 100_000); err != nil || !bytes.Equal(ret, word()) {
++		t.Fatalf("re-deployed contract reads %x err %v, want 0", ret, err)
++	}
++}
+diff --git a/params/oysbio_test.go b/params/oysbio_test.go
+new file mode 100644
+index 0000000..60d8692
+--- /dev/null
++++ b/params/oysbio_test.go
+@@ -0,0 +1,173 @@
++// Copyright 2026 OysBio Chain contributors
++// This file is part of the go-ethereum library, under the GNU LGPL v3 (see COPYING.LESSER).
++
++package params
++
++import (
++	"encoding/json"
++	"math/big"
++	"strings"
++	"testing"
++
++	"github.com/ethereum/go-ethereum/common"
++)
++
++// oysbioLike is the fork configuration of the OysBio networks (chain/*/genesis.json):
++// everything up to Gray Glacier at block 0, Clique, no merge.
++func oysbioLike(ext *big.Int) *ChainConfig {
++	z := big.NewInt(0)
++	return &ChainConfig{
++		ChainID: big.NewInt(69791), HomesteadBlock: z, EIP150Block: z, EIP155Block: z, EIP158Block: z,
++		ByzantiumBlock: z, ConstantinopleBlock: z, PetersburgBlock: z, IstanbulBlock: z, MuirGlacierBlock: z,
++		BerlinBlock: z, LondonBlock: z, ArrowGlacierBlock: z, GrayGlacierBlock: z,
++		Clique:            &CliqueConfig{Period: 3, Epoch: 30000, FallbackDelay: 6},
++		OysBioEVMExtBlock: ext,
++	}
++}
++
++func TestOysBioEVMExtRules(t *testing.T) {
++	cfg := oysbioLike(big.NewInt(100))
++	for _, tc := range []struct {
++		num     int64
++		isMerge bool
++		want    bool
++	}{
++		{0, false, false}, {99, false, false}, {100, false, true}, {101, false, true}, {1 << 40, false, true},
++		{99, true, false}, {100, true, true}, // independent of the merge flag
++	} {
++		r := cfg.Rules(big.NewInt(tc.num), tc.isMerge, 0)
++		if r.IsOysBioEVMExt != tc.want {
++			t.Errorf("block %d merge %v: IsOysBioEVMExt = %v, want %v", tc.num, tc.isMerge, r.IsOysBioEVMExt, tc.want)
++		}
++		// The extension never turns on the standard post-merge forks.
++		if r.IsShanghai || r.IsCancun || r.IsPrague {
++			t.Errorf("block %d: Shanghai/Cancun/Prague must stay off", tc.num)
++		}
++	}
++	if oysbioLike(nil).Rules(big.NewInt(1<<40), false, 0).IsOysBioEVMExt {
++		t.Error("not scheduled (nil) must stay off")
++	}
++	noLondon := oysbioLike(big.NewInt(0))
++	noLondon.LondonBlock = nil
++	if noLondon.IsOysBioEVMExt(big.NewInt(5)) {
++		t.Error("the extension requires London")
++	}
++}
++
++func TestOysBioEVMExtForkOrder(t *testing.T) {
++	if err := oysbioLike(big.NewInt(100)).CheckConfigForkOrder(); err != nil {
++		t.Fatalf("valid config rejected: %v", err)
++	}
++	if err := oysbioLike(big.NewInt(0)).CheckConfigForkOrder(); err != nil {
++		t.Fatalf("active from genesis rejected: %v", err)
++	}
++	noLondon := oysbioLike(big.NewInt(100))
++	noLondon.LondonBlock, noLondon.ArrowGlacierBlock, noLondon.GrayGlacierBlock = nil, nil, nil
++	if err := noLondon.CheckConfigForkOrder(); err == nil {
++		t.Error("extension without London accepted")
++	}
++	beforeGray := oysbioLike(big.NewInt(5))
++	beforeGray.GrayGlacierBlock = big.NewInt(10)
++	if err := beforeGray.CheckConfigForkOrder(); err == nil {
++		t.Error("extension before an earlier block fork accepted")
++	}
++	withShanghai := oysbioLike(big.NewInt(100))
++	withShanghai.ShanghaiTime = new(uint64)
++	withShanghai.TerminalTotalDifficulty = big.NewInt(0)
++	if err := withShanghai.CheckConfigForkOrder(); err == nil || !strings.Contains(err.Error(), "pre-merge") {
++		t.Errorf("extension mixed with Shanghai accepted: %v", err)
++	}
++	withTTD := oysbioLike(big.NewInt(100))
++	withTTD.TerminalTotalDifficulty = big.NewInt(1)
++	if err := withTTD.CheckConfigForkOrder(); err == nil {
++		t.Error("extension mixed with a merge (TTD) accepted")
++	}
++}
++
++func TestOysBioEVMExtCompatible(t *testing.T) {
++	for _, tc := range []struct {
++		stored, next *big.Int
++		head         uint64
++		wantErr      bool
++		rewindTo     uint64
++	}{
++		{nil, big.NewInt(100), 50, false, 0},             // scheduled in the future: fine
++		{nil, big.NewInt(100), 150, true, 99},            // scheduled below the head: incompatible, rewind to 99
++		{big.NewInt(100), big.NewInt(200), 50, false, 0}, // moved before it happened: fine
++		{big.NewInt(100), big.NewInt(200), 150, true, 99},
++		{big.NewInt(100), nil, 150, true, 99}, // removed after it happened: incompatible, rewind to 99
++		{big.NewInt(100), big.NewInt(100), 1 << 20, false, 0},
++	} {
++		err := oysbioLike(tc.stored).CheckCompatible(oysbioLike(tc.next), tc.head, 0)
++		if (err != nil) != tc.wantErr {
++			t.Errorf("stored %v next %v head %d: err %v, want error %v", tc.stored, tc.next, tc.head, err, tc.wantErr)
++			continue
++		}
++		if err != nil && err.RewindToBlock != tc.rewindTo {
++			t.Errorf("stored %v next %v head %d: rewind to %d, want %d", tc.stored, tc.next, tc.head, err.RewindToBlock, tc.rewindTo)
++		}
++	}
++}
++
++func TestOysBioEVMExtJSON(t *testing.T) {
++	data, err := json.Marshal(oysbioLike(big.NewInt(12345)))
++	if err != nil {
++		t.Fatal(err)
++	}
++	if !strings.Contains(string(data), `"oysbioEvmExtBlock":12345`) {
++		t.Fatalf("field missing in %s", data)
++	}
++	var back ChainConfig
++	if err := json.Unmarshal(data, &back); err != nil || back.OysBioEVMExtBlock == nil || back.OysBioEVMExtBlock.Int64() != 12345 {
++		t.Fatalf("round trip: %v %v", err, back.OysBioEVMExtBlock)
++	}
++	// The production genesis files have no such field: the config must stay unscheduled.
++	var prod ChainConfig
++	if err := json.Unmarshal([]byte(`{"chainId":69797,"londonBlock":0,"clique":{"period":3,"epoch":30000,"fallbackDelay":6}}`), &prod); err != nil || prod.OysBioEVMExtBlock != nil {
++		t.Fatalf("unexpected activation from a config without the field: %v %v", err, prod.OysBioEVMExtBlock)
++	}
++	if !strings.Contains(oysbioLike(big.NewInt(7)).Description(), "OysBio EVM extension:        #7") {
++		t.Error("startup banner does not show the extension block")
++	}
++	if strings.Contains(oysbioLike(nil).Description(), "OysBio EVM extension") {
++		t.Error("banner shows the extension although it is not scheduled")
++	}
++}
++
++func TestOysBioEVMExtSchedule(t *testing.T) {
++	// Production networks are not scheduled by this release.
++	for _, h := range []common.Hash{OysBioMainnetGenesisHash, OysBioTestnetGenesisHash} {
++		cfg := oysbioLike(nil)
++		if ApplyOysBioEVMExtSchedule(h, cfg) || cfg.OysBioEVMExtBlock != nil {
++			t.Fatalf("network %x must not be scheduled in this release", h)
++		}
++	}
++	if len(OysBioEVMExtSchedule) != 0 {
++		t.Fatalf("schedule must be empty in this release, has %d entries", len(OysBioEVMExtSchedule))
++	}
++	// The mechanism itself: an entry applies to a config without the block.
++	lab := common.HexToHash("0x01")
++	OysBioEVMExtSchedule[lab] = 42
++	defer delete(OysBioEVMExtSchedule, lab)
++	cfg := oysbioLike(nil)
++	if !ApplyOysBioEVMExtSchedule(lab, cfg) || cfg.OysBioEVMExtBlock.Uint64() != 42 {
++		t.Fatalf("schedule not applied: %v", cfg.OysBioEVMExtBlock)
++	}
++	if ApplyOysBioEVMExtSchedule(lab, cfg) {
++		t.Fatal("re-applying the same block must report no change")
++	}
++	// The release is authoritative for a scheduled network: a block stored by an earlier
++	// release is replaced (so a later release can postpone the activation).
++	stored := oysbioLike(big.NewInt(7))
++	if !ApplyOysBioEVMExtSchedule(lab, stored) || stored.OysBioEVMExtBlock.Uint64() != 42 {
++		t.Fatalf("schedule must replace a different stored block: %v", stored.OysBioEVMExtBlock)
++	}
++	// A network without an entry keeps whatever it has.
++	other := oysbioLike(big.NewInt(7))
++	if ApplyOysBioEVMExtSchedule(common.HexToHash("0x02"), other) || other.OysBioEVMExtBlock.Uint64() != 7 {
++		t.Fatal("unscheduled network changed")
++	}
++	if ApplyOysBioEVMExtSchedule(common.HexToHash("0x02"), oysbioLike(nil)) {
++		t.Fatal("unknown network scheduled")
++	}
++}
+diff --git a/tests/oysbio_evmext_blocks_test.go b/tests/oysbio_evmext_blocks_test.go
+new file mode 100644
+index 0000000..1cac650
+--- /dev/null
++++ b/tests/oysbio_evmext_blocks_test.go
+@@ -0,0 +1,298 @@
++// Copyright 2026 OysBio Chain contributors
++// This file is part of the go-ethereum library, under the GNU LGPL v3 (see COPYING.LESSER).
++
++package tests
++
++import (
++	"encoding/json"
++	"fmt"
++	"math/big"
++	"os"
++	"path/filepath"
++	"sort"
++	"strings"
++	"testing"
++
++	"github.com/ethereum/go-ethereum/common"
++	"github.com/ethereum/go-ethereum/consensus"
++	"github.com/ethereum/go-ethereum/consensus/ethash"
++	"github.com/ethereum/go-ethereum/core"
++	"github.com/ethereum/go-ethereum/core/rawdb"
++	"github.com/ethereum/go-ethereum/core/state"
++	"github.com/ethereum/go-ethereum/core/types"
++	"github.com/ethereum/go-ethereum/core/vm"
++	"github.com/ethereum/go-ethereum/ethdb"
++	"github.com/ethereum/go-ethereum/params"
++	"github.com/ethereum/go-ethereum/trie"
++)
++
++// Official blockchain-test vectors (several transactions and blocks per test, e.g. execution-spec-tests
++// test_tstore_clear_after_tx) for EIP-3855, EIP-5656 and EIP-1153.
++var oysbioBlockVectorDirs = []string{
++	filepath.Join(executionSpecBlockchainTestDir, "shanghai", "eip3855_push0"),
++	filepath.Join(executionSpecBlockchainTestDir, "cancun", "eip1153_tstore"),
++	filepath.Join(executionSpecBlockchainTestDir, "cancun", "eip5656_mcopy"),
++	filepath.Join(".", "spec-tests-v5", "fixtures", "blockchain_tests", "shanghai", "eip3855_push0"),
++	filepath.Join(".", "spec-tests-v5", "fixtures", "blockchain_tests", "cancun", "eip1153_tstore"),
++	filepath.Join(".", "spec-tests-v5", "fixtures", "blockchain_tests", "cancun", "eip5656_mcopy"),
++}
++
++// The EIP-4788 beacon-roots contract: on Cancun every block writes its parent beacon root there. OysBio
++// (Clique) has no beacon chain and no such system call, so that one account is not compared.
++var beaconRoots = common.HexToAddress("0x000F3df6D732807Ef1319fB7B8bB8522d0Beac02")
++
++// noRewardEngine is the ethash test engine without block rewards: like Clique (OysBio) and like the
++// merged chains the vectors were made for, a block pays only the transaction fees to its coinbase.
++type noRewardEngine struct{ consensus.Engine }
++
++func (noRewardEngine) Finalize(consensus.ChainHeaderReader, *types.Header, *state.StateDB, []*types.Transaction, []*types.Header, []*types.Withdrawal) {
++}
++
++func (noRewardEngine) FinalizeAndAssemble(chain consensus.ChainHeaderReader, header *types.Header, st *state.StateDB, txs []*types.Transaction, uncles []*types.Header, receipts []*types.Receipt, withdrawals []*types.Withdrawal) (*types.Block, error) {
++	header.Root = st.IntermediateRoot(chain.Config().IsEIP158(header.Number))
++	return types.NewBlock(header, txs, uncles, receipts, trie.NewStackTrie(nil)), nil
++}
++
++type blockVectorResult struct {
++	File      string `json:"file"`
++	Test      string `json:"test"`
++	Network   string `json:"network"`
++	Blocks    int    `json:"blocks"`
++	Txs       int    `json:"transactions"`
++	Official  string `json:"official"`
++	OysBio    string `json:"oysbio"`
++	Cause     string `json:"cause,omitempty"`
++	Confirmed string `json:"confirmed,omitempty"`
++}
++
++// reexecute replays the valid blocks of a blockchain test on a pre-merge chain with the OysBio extension
++// active from genesis (and the given extra EIP activators), with the same coinbases, timestamps and
++// transactions, and compares the resulting accounts with the official post-state. With intrinsic3860 the
++// balances are corrected for the EIP-3860 intrinsic gas of creation transactions (2 gas per 32-byte word of
++// initcode), which the EIP activators cannot switch on, so that difference can be confirmed by calculation.
++func reexecute(bt *BlockTest, extra []int, intrinsic3860 bool) (blocks, txs int, mismatch string) {
++	z := big.NewInt(0)
++	cfg := &params.ChainConfig{
++		ChainID: big.NewInt(1), HomesteadBlock: z, EIP150Block: z, EIP155Block: z, EIP158Block: z, ByzantiumBlock: z,
++		ConstantinopleBlock: z, PetersburgBlock: z, IstanbulBlock: z, MuirGlacierBlock: z, BerlinBlock: z, LondonBlock: z,
++		ArrowGlacierBlock: z, GrayGlacierBlock: z, OysBioEVMExtBlock: z, Ethash: new(params.EthashConfig),
++	}
++	var valid []*types.Block
++	for _, b := range bt.json.Blocks {
++		if b.BlockHeader == nil || b.ExpectException != "" {
++			continue
++		}
++		blk, err := b.decode()
++		if err != nil {
++			return 0, 0, "cannot decode block: " + err.Error()
++		}
++		if len(blk.Withdrawals()) > 0 {
++			return 0, 0, "block has withdrawals (EIP-4895), not part of the extension"
++		}
++		valid = append(valid, blk)
++		txs += len(blk.Transactions())
++	}
++	gen := &core.Genesis{
++		Config: cfg, Timestamp: bt.json.Genesis.Timestamp, ExtraData: bt.json.Genesis.ExtraData, GasLimit: bt.json.Genesis.GasLimit,
++		Difficulty: big.NewInt(1), Coinbase: bt.json.Genesis.Coinbase, Alloc: bt.json.Pre, BaseFee: bt.json.Genesis.BaseFeePerGas,
++	}
++	var (
++		panicked error
++		db       ethdb.Database
++		chain    []*types.Block
++	)
++	func() {
++		defer func() {
++			if r := recover(); r != nil {
++				panicked = fmt.Errorf("%v", r)
++			}
++		}()
++		db, chain, _ = core.GenerateChainWithGenesis(gen, noRewardEngine{ethash.NewFaker()}, len(valid), func(i int, b *core.BlockGen) {
++			blk := valid[i]
++			parentTime := bt.json.Genesis.Timestamp
++			if i > 0 {
++				parentTime = valid[i-1].Time()
++			}
++			b.OffsetTime(int64(blk.Time()) - int64(parentTime) - 10)
++			b.SetCoinbase(blk.Coinbase())
++			for _, tx := range blk.Transactions() {
++				b.AddTxWithVMConfig(tx, vm.Config{ExtraEips: extra})
++			}
++		})
++	}()
++	if panicked != nil {
++		return len(valid), txs, "a transaction is invalid under OysBio rules: " + panicked.Error()
++	}
++	root := gen.ToBlock().Root()
++	if len(chain) > 0 {
++		root = chain[len(chain)-1].Root()
++	}
++	sdb, err := state.New(root, state.NewDatabase(db), nil)
++	if err != nil {
++		return len(valid), txs, "state: " + err.Error()
++	}
++	adjust := map[common.Address]*big.Int{}
++	if intrinsic3860 {
++		signer := types.LatestSignerForChainID(cfg.ChainID)
++		for _, blk := range valid {
++			for _, tx := range blk.Transactions() {
++				if tx.To() != nil {
++					continue
++				}
++				gas := new(big.Int).SetUint64(2 * ((uint64(len(tx.Data())) + 31) / 32))
++				tip, err := tx.EffectiveGasTip(blk.BaseFee())
++				if err != nil {
++					continue
++				}
++				price := new(big.Int).Add(tip, blk.BaseFee())
++				from, _ := types.Sender(signer, tx)
++				for _, a := range []common.Address{from, blk.Coinbase()} {
++					if adjust[a] == nil {
++						adjust[a] = new(big.Int)
++					}
++				}
++				adjust[from].Sub(adjust[from], new(big.Int).Mul(gas, price))
++				adjust[blk.Coinbase()].Add(adjust[blk.Coinbase()], new(big.Int).Mul(gas, tip))
++			}
++		}
++	}
++	var diffs []string
++	addrs := make([]common.Address, 0, len(bt.json.Post))
++	for a := range bt.json.Post {
++		addrs = append(addrs, a)
++	}
++	sort.Slice(addrs, func(i, j int) bool { return addrs[i].Hex() < addrs[j].Hex() })
++	for _, a := range addrs {
++		want := bt.json.Post[a]
++		if a == beaconRoots {
++			continue
++		}
++		if got := sdb.GetNonce(a); got != want.Nonce {
++			diffs = append(diffs, fmt.Sprintf("%x nonce %d want %d", a, got, want.Nonce))
++		}
++		got := sdb.GetBalance(a).ToBig()
++		if adjust[a] != nil {
++			got.Add(got, adjust[a])
++		}
++		if got.Cmp(want.Balance) != 0 {
++			diffs = append(diffs, fmt.Sprintf("%x balance %v want %v", a, got, want.Balance))
++		}
++		if got := sdb.GetCode(a); string(got) != string(want.Code) {
++			diffs = append(diffs, fmt.Sprintf("%x code differs", a))
++		}
++		for k, v := range want.Storage {
++			if got := sdb.GetState(a, k); got != v {
++				diffs = append(diffs, fmt.Sprintf("%x storage[%x] %x want %x", a, k, got, v))
++			}
++		}
++	}
++	if len(diffs) > 0 {
++		if len(diffs) > 4 {
++			diffs = append(diffs[:4], fmt.Sprintf("... %d more", len(diffs)-4))
++		}
++		return len(valid), txs, strings.Join(diffs, "; ")
++	}
++	return len(valid), txs, ""
++}
++
++// TestOysBioEVMExtOfficialBlockchainVectors: each Shanghai/Cancun blockchain test is run under its official
++// fork (control, go-ethereum's own runner) and re-executed under the OysBio rules; the resulting accounts
++// must equal the official post-state, except where a rule that is deliberately not part of the extension
++// is involved, which is then confirmed by adding that rule. Results: oysbio-block-vectors.json.
++func TestOysBioEVMExtOfficialBlockchainVectors(t *testing.T) {
++	var files []string
++	for _, dir := range oysbioBlockVectorDirs {
++		if _, err := os.Stat(dir); err != nil {
++			t.Fatalf("official vectors missing: %s", dir)
++		}
++		filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
++			if err == nil && !info.IsDir() && strings.HasSuffix(p, ".json") {
++				files = append(files, p)
++			}
++			return nil
++		})
++	}
++	sort.Strings(files)
++	var results []blockVectorResult
++	unexplained := 0
++	for _, file := range files {
++		data, err := os.ReadFile(file)
++		if err != nil {
++			t.Fatal(err)
++		}
++		var tests map[string]*BlockTest
++		if err := json.Unmarshal(data, &tests); err != nil {
++			t.Fatalf("%s: %v", file, err)
++		}
++		names := make([]string, 0, len(tests))
++		for n := range tests {
++			names = append(names, n)
++		}
++		sort.Strings(names)
++		for _, name := range names {
++			bt := tests[name]
++			if bt.json.Network != "Shanghai" && bt.json.Network != "Cancun" {
++				continue
++			}
++			r := blockVectorResult{File: filepath.ToSlash(file), Test: name, Network: bt.json.Network, Official: "pass", OysBio: "pass"}
++			if err := bt.Run(false, rawdb.HashScheme, nil, func(error, *core.BlockChain) {}); err != nil {
++				r.Official = "FAIL: " + err.Error()
++			}
++			var mism string
++			r.Blocks, r.Txs, mism = reexecute(bt, nil, false)
++			if mism != "" {
++				r.OysBio = "mismatch: " + mism
++				for _, eip := range []int{3860, 6780} {
++					if _, _, m := reexecute(bt, []int{eip}, false); m == "" {
++						r.Cause = fmt.Sprintf("EIP-%d, not part of the extension", eip)
++						r.Confirmed = fmt.Sprintf("matches the official post-state with EIP-%d added", eip)
++						break
++					}
++				}
++				if r.Cause == "" {
++					if _, _, m := reexecute(bt, []int{3860, 6780}, false); m == "" {
++						r.Cause = "EIP-3860 and EIP-6780, not part of the extension"
++						r.Confirmed = "matches the official post-state with EIP-3860 and EIP-6780 added"
++					} else if _, _, m := reexecute(bt, []int{3860}, true); m == "" {
++						r.Cause = "EIP-3860 intrinsic initcode gas of a creation transaction, not part of the extension"
++						r.Confirmed = "matches the official post-state once 2 gas per initcode word is charged (calculated)"
++					} else {
++						r.Cause = "UNEXPLAINED"
++						unexplained++
++					}
++				}
++			}
++			results = append(results, r)
++		}
++	}
++	out := os.Getenv("OYSBIO_BLOCK_VECTORS_OUT")
++	if out == "" {
++		out = filepath.Join(t.TempDir(), "oysbio-block-vectors.json")
++	}
++	data, _ := json.MarshalIndent(results, "", " ")
++	os.WriteFile(out, data, 0o644)
++	official, match, multiTx := 0, 0, 0
++	causes := map[string]int{}
++	for _, r := range results {
++		if r.Official == "pass" {
++			official++
++		} else {
++			t.Errorf("official runner fails: %s %s: %s", r.File, r.Test, r.Official)
++		}
++		if r.OysBio == "pass" {
++			match++
++			if r.Txs > 1 || r.Blocks > 1 {
++				multiTx++
++			}
++		} else {
++			causes[r.Cause]++
++		}
++		if r.Cause == "UNEXPLAINED" {
++			t.Errorf("%s %s: %s", r.File, r.Test, r.OysBio)
++		}
++	}
++	t.Logf("%d files, %d blockchain tests; official runner passes %d; OysBio re-execution matches the official post-state in %d (%d of them with several transactions or blocks); %d unexplained; results in %s", len(files), len(results), official, match, multiTx, unexplained, out)
++	for c, n := range causes {
++		t.Logf("  %d x %s", n, c)
++	}
++}
+diff --git a/tests/oysbio_evmext_test.go b/tests/oysbio_evmext_test.go
+new file mode 100644
+index 0000000..8df52fd
+--- /dev/null
++++ b/tests/oysbio_evmext_test.go
+@@ -0,0 +1,288 @@
++// Copyright 2026 OysBio Chain contributors
++// This file is part of the go-ethereum library, under the GNU LGPL v3 (see COPYING.LESSER).
++
++package tests
++
++import (
++	"encoding/json"
++	"fmt"
++	"math/big"
++	"os"
++	"path/filepath"
++	"sort"
++	"strings"
++	"testing"
++
++	"github.com/ethereum/go-ethereum/common"
++	"github.com/ethereum/go-ethereum/core/rawdb"
++	"github.com/ethereum/go-ethereum/core/vm"
++	"github.com/ethereum/go-ethereum/eth/tracers/logger"
++	"github.com/ethereum/go-ethereum/params"
++)
++
++// The official state-test vectors for EIP-3855 (PUSH0), EIP-5656 (MCOPY) and EIP-1153 (TLOAD/TSTORE), from
++// the two sources pinned by this go-ethereum release: ethereum/tests (submodule tests/testdata, commit
++// fa51c5c164f79140730ccb8fe26a46c3d3994338) and execution-spec-tests v2.1.0 (build/checksums.txt).
++var oysbioVectorDirs = []string{
++	filepath.Join(stateTestDir, "Shanghai", "stEIP3855-push0"),
++	filepath.Join(stateTestDir, "Cancun", "stEIP1153-transientStorage"),
++	filepath.Join(stateTestDir, "Cancun", "stEIP5656-MCOPY"),
++	filepath.Join(executionSpecStateTestDir, "shanghai", "eip3855_push0"),
++	filepath.Join(executionSpecStateTestDir, "cancun", "eip1153_tstore"),
++	filepath.Join(executionSpecStateTestDir, "cancun", "eip5656_mcopy"),
++	// The latest stable execution-spec-tests release (v5.4.0, fixtures_stable.tar.gz, sha256
++	// 92cf1b47ad12fb27163261fc3c1cea5df72439cab507983d06b56c94f8741909), for wider coverage.
++	filepath.Join(".", "spec-tests-v5", "fixtures", "state_tests", "shanghai", "eip3855_push0"),
++	filepath.Join(".", "spec-tests-v5", "fixtures", "state_tests", "cancun", "eip1153_tstore"),
++	filepath.Join(".", "spec-tests-v5", "fixtures", "state_tests", "cancun", "eip5656_mcopy"),
++}
++
++// oysbioFork returns the OysBio rules: London (all pre-merge forks at 0), not merged, with the EVM
++// extension active from block 0 (active) or not scheduled (pre).
++func oysbioFork(active bool) *params.ChainConfig {
++	cfg := *Forks["London"]
++	cfg.Clique = &params.CliqueConfig{Period: 3, Epoch: 30000, FallbackDelay: 6}
++	if active {
++		cfg.OysBioEVMExtBlock = big.NewInt(0)
++	}
++	return &cfg
++}
++
++type vectorResult struct {
++	File     string `json:"file"`
++	Test     string `json:"test"`
++	Fork     string `json:"fork"`
++	Index    int    `json:"index"`
++	Mode     string `json:"mode"`     // "extension active" (Shanghai/Cancun expectations) or "before activation" (Merge expectations)
++	Official string `json:"official"` // the same subtest under its official fork: must pass
++	OysBio   string `json:"oysbio"`
++	Cause    string `json:"cause,omitempty"` // for an OysBio mismatch: where execution differs from the official fork
++	// Confirmed: the same subtest rerun with the missing rule added (go-ethereum's EIP activator) matches the
++	// official result, which proves the mismatch comes from that rule alone.
++	Confirmed string `json:"confirmed,omitempty"`
++}
++
++func loadStateTests(t *testing.T, file string) map[string]*StateTest {
++	data, err := os.ReadFile(file)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var tests map[string]*StateTest
++	if err := json.Unmarshal(data, &tests); err != nil {
++		t.Fatalf("%s: %v", file, err)
++	}
++	return tests
++}
++
++// runSubtest runs one subtest. fork is the official fork name; for OysBio modes the expectations of that
++// fork are copied to the OysBio fork and the environment is made pre-merge (no PREVRANDAO random: Clique
++// blocks carry difficulty 1 or 2).
++func runSubtest(st *StateTest, fork string, index int, oysbio string, tracer *logger.StructLogger) error {
++	sub := StateSubtest{Fork: fork, Index: index}
++	if oysbio != "" {
++		st.json.Post[oysbio] = st.json.Post[fork]
++		st.json.Env.Random = nil
++		if st.json.Env.Difficulty == nil || st.json.Env.Difficulty.Sign() == 0 {
++			st.json.Env.Difficulty = big.NewInt(2)
++		}
++		sub.Fork = oysbio
++	}
++	cfg := vm.Config{}
++	if tracer != nil {
++		cfg.Tracer = tracer
++	}
++	return st.Run(sub, cfg, false, rawdb.HashScheme, func(error, *StateTestState) {})
++}
++
++// diagnose finds where the OysBio execution of a failing subtest first differs from the official fork and
++// names the rule responsible.
++func diagnose(file, name, fork string, index int, oysbio string, oysErr error) string {
++	trace := func(mode string) []logger.StructLog {
++		data, _ := os.ReadFile(file)
++		var tests map[string]*StateTest
++		_ = json.Unmarshal(data, &tests)
++		tr := logger.NewStructLogger(&logger.Config{EnableMemory: false, DisableStack: false, DisableStorage: true})
++		_ = runSubtest(tests[name], fork, index, mode, tr)
++		return tr.StructLogs()
++	}
++	off, oys := trace(""), trace(oysbio)
++	expected := ""
++	{
++		data, _ := os.ReadFile(file)
++		var tests map[string]*StateTest
++		_ = json.Unmarshal(data, &tests)
++		expected = tests[name].json.Post[fork][index].ExpectException
++	}
++	if expected != "" && strings.Contains(oysErr.Error(), "expected error") {
++		return fmt.Sprintf("official fork rejects the transaction (%s); OysBio accepts it", expected)
++	}
++	if len(off) > 0 && len(oys) > 0 && off[0].Gas != oys[0].Gas {
++		return fmt.Sprintf("intrinsic gas differs (official %d, OysBio %d gas left at the first instruction): EIP-3860 initcode word gas, part of Shanghai, not of the extension", off[0].Gas, oys[0].Gas)
++	}
++	n := len(off)
++	if len(oys) < n {
++		n = len(oys)
++	}
++	for i := 0; i < n; i++ {
++		a, b := off[i], oys[i]
++		if a.Op == b.Op && a.Pc == b.Pc && a.Depth == b.Depth && a.GasCost == b.GasCost && a.Gas == b.Gas {
++			continue
++		}
++		where := fmt.Sprintf("step %d, depth %d: official %s (cost %d), OysBio %s (cost %d)", i, b.Depth, a.Op, a.GasCost, b.Op, b.GasCost)
++		switch b.Op {
++		case vm.PREVRANDAO:
++			return where + ": PREVRANDAO is the beacon randomness on merged chains and the block difficulty on Clique"
++		case vm.CREATE, vm.CREATE2:
++			return where + ": EIP-3860 initcode metering, part of Shanghai, not of the extension"
++		case vm.SELFDESTRUCT:
++			return where + ": EIP-6780 SELFDESTRUCT change, part of Cancun, not of the extension"
++		case vm.BLOBHASH, vm.BLOBBASEFEE:
++			return where + ": EIP-4844/7516, not part of the extension"
++		}
++		if i > 0 {
++			prev := oys[i-1]
++			if len(prev.Stack) > 0 {
++				addr := func(pos int) common.Address {
++					s := prev.Stack[len(prev.Stack)-1-pos]
++					return common.Address(s.Bytes20())
++				}
++				switch prev.Op {
++				case vm.BALANCE, vm.EXTCODESIZE, vm.EXTCODEHASH, vm.EXTCODECOPY:
++					return where + fmt.Sprintf(": %s of %x; EIP-3651 (warm COINBASE) is part of Shanghai, not of the extension", prev.Op, addr(0))
++				case vm.CALL, vm.CALLCODE, vm.DELEGATECALL, vm.STATICCALL:
++					return where + fmt.Sprintf(": %s to %x; EIP-3651 (warm COINBASE) is part of Shanghai, not of the extension", prev.Op, addr(1))
++				}
++			}
++		}
++		return "UNEXPLAINED: " + where
++	}
++	if len(off) != len(oys) {
++		return fmt.Sprintf("UNEXPLAINED: traces of different length (official %d, OysBio %d steps)", len(off), len(oys))
++	}
++	for _, s := range oys {
++		if s.Op == vm.SELFDESTRUCT {
++			return "identical execution; the state differs at SELFDESTRUCT finalisation: EIP-6780, part of Cancun, not of the extension"
++		}
++	}
++	return "UNEXPLAINED: identical execution trace but different result: " + oysErr.Error()
++}
++
++// TestOysBioEVMExtOfficialVectors runs every Shanghai and Cancun subtest of the official vectors under the
++// OysBio EVM extension, and every pre-Shanghai (Merge) subtest under the OysBio rules before activation,
++// against the official expected post-state. Each subtest is also run under its official fork as a control.
++// A mismatch fails the test only when it cannot be attributed to a rule that is deliberately not part of
++// the extension. Results: oysbio-vectors.json (path in OYSBIO_VECTORS_OUT, default the test's temp dir).
++func TestOysBioEVMExtOfficialVectors(t *testing.T) {
++	Forks["OysBioEVMExt"] = oysbioFork(true)
++	Forks["OysBioPre"] = oysbioFork(false)
++	defer delete(Forks, "OysBioEVMExt")
++	defer delete(Forks, "OysBioPre")
++
++	var files []string
++	for _, dir := range oysbioVectorDirs {
++		if _, err := os.Stat(dir); err != nil {
++			t.Fatalf("official vectors missing: %s (fetch tests/testdata at the pinned commit and the spec-tests fixtures)", dir)
++		}
++		filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
++			if err == nil && !info.IsDir() && strings.HasSuffix(p, ".json") {
++				files = append(files, p)
++			}
++			return nil
++		})
++	}
++	sort.Strings(files)
++	var results []vectorResult
++	unexplained := 0
++	for _, file := range files {
++		for name := range loadStateTests(t, file) {
++			forks := loadStateTests(t, file)[name].json.Post
++			for fork, posts := range forks {
++				mode := ""
++				switch fork {
++				case "Shanghai", "Cancun":
++					mode = "OysBioEVMExt"
++				case "Merge", "Paris", "London":
++					mode = "OysBioPre"
++				default:
++					continue
++				}
++				for i := range posts {
++					r := vectorResult{File: filepath.ToSlash(file), Test: name, Fork: fork, Index: i, Mode: map[string]string{"OysBioEVMExt": "extension active", "OysBioPre": "before activation"}[mode], Official: "pass", OysBio: "pass"}
++					if err := runSubtest(loadStateTests(t, file)[name], fork, i, "", nil); err != nil {
++						r.Official = "FAIL: " + err.Error()
++					}
++					if err := runSubtest(loadStateTests(t, file)[name], fork, i, mode, nil); err != nil {
++						r.OysBio = "mismatch: " + err.Error()
++						r.Cause = diagnose(file, name, fork, i, mode, err)
++						if strings.HasPrefix(r.Cause, "UNEXPLAINED") {
++							unexplained++
++						}
++						for _, eip := range []string{"3860", "6780"} {
++							if strings.Contains(r.Cause, "EIP-"+eip) {
++								if err := runSubtest(loadStateTests(t, file)[name], fork, i, mode+"+"+eip, nil); err == nil {
++									r.Confirmed = "matches the official result with EIP-" + eip + " added"
++								} else {
++									r.Confirmed = "still differs with EIP-" + eip + " added: " + err.Error()
++									unexplained++
++								}
++							}
++						}
++					}
++					results = append(results, r)
++				}
++			}
++		}
++	}
++	sort.Slice(results, func(a, b int) bool {
++		x, y := results[a], results[b]
++		if x.File != y.File {
++			return x.File < y.File
++		}
++		if x.Test != y.Test {
++			return x.Test < y.Test
++		}
++		if x.Fork != y.Fork {
++			return x.Fork < y.Fork
++		}
++		return x.Index < y.Index
++	})
++	out := os.Getenv("OYSBIO_VECTORS_OUT")
++	if out == "" {
++		out = filepath.Join(t.TempDir(), "oysbio-vectors.json")
++	}
++	data, _ := json.MarshalIndent(results, "", " ")
++	os.WriteFile(out, data, 0o644)
++
++	official, match, confirmed := 0, 0, 0
++	byCause := map[string]int{}
++	for _, r := range results {
++		if r.Official == "pass" {
++			official++
++		} else {
++			t.Errorf("official fork fails: %s %s %s[%d]: %s", r.File, r.Test, r.Fork, r.Index, r.Official)
++		}
++		if strings.HasPrefix(r.Confirmed, "matches") {
++			confirmed++
++		}
++		if r.OysBio == "pass" {
++			match++
++		} else {
++			key := r.Cause
++			if i := strings.Index(key, ": "); i > 0 && strings.HasPrefix(key, "step") {
++				key = key[strings.LastIndex(key, ": ")+2:]
++			}
++			byCause[key]++
++		}
++	}
++	t.Logf("%d files, %d subtests; official forks pass %d; OysBio rules match the official result in %d; mismatches confirmed by adding the missing rule %d; %d unexplained; results in %s", len(files), len(results), official, match, confirmed, unexplained, out)
++	for c, n := range byCause {
++		t.Logf("  %d x %s", n, c)
++	}
++	if unexplained > 0 {
++		for _, r := range results {
++			if strings.HasPrefix(r.Cause, "UNEXPLAINED") {
++				t.Errorf("%s %s %s[%d]: %s (%s)", r.File, r.Test, r.Fork, r.Index, r.Cause, r.OysBio)
++			}
++		}
++	}
++}

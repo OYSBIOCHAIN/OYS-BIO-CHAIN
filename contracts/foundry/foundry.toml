@@ -1,0 +1,37 @@
+# Security test suite for the OysBio system contracts (fuzz, invariant, reentrancy, replay):
+# OysBioVesting, OysBioMultiSender, the Safe 1.4.1 treasury (vendored, unmodified) and standard
+# ERC-20 / ERC-721 / ERC-1155 / ERC-2612 tokens (OpenZeppelin 5.4.0). Same compiler and EVM as the
+# deployed contracts: solc 0.8.38, paris (OysBio: London rules, no PUSH0).
+#   cd contracts/foundry && forge test
+[profile.default]
+src = "../src"
+test = "test"
+out = "out"
+cache_path = "cache"
+libs = ["lib"]
+allow_paths = [".."]
+solc_version = "0.8.38"
+evm_version = "paris"
+optimizer = true
+optimizer_runs = 200
+remappings = [
+  "forge-std/=lib/forge-std/src/",
+  "oysbio/=../src/",
+  "@openzeppelin/contracts/=../node_modules/@openzeppelin/contracts/",
+  "oz54/=lib/openzeppelin-contracts/contracts/",
+]
+fs_permissions = [{ access = "read", path = "../vendor" }]
+# The Safe test calls execTransaction (ten arguments) and runs out of stack slots under the legacy
+# code generator, so only that test file is compiled with via-IR. The OysBio contracts under test
+# are compiled exactly like the deployed ones (legacy code generator, optimizer 200).
+additional_compiler_profiles = [{ name = "via-ir", via_ir = true }]
+compilation_restrictions = [{ paths = "test/SafeTreasury.t.sol", via_ir = true }]
+
+[fuzz]
+runs = 5000
+seed = "0x5eed"
+
+[invariant]
+runs = 256
+depth = 64
+fail_on_revert = false

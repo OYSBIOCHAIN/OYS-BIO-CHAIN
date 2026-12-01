@@ -1,0 +1,448 @@
+diff --git a/cmd/geth/chaincmd.go b/cmd/geth/chaincmd.go
+index d333c17..26e8de6 100644
+--- a/cmd/geth/chaincmd.go
++++ b/cmd/geth/chaincmd.go
+@@ -54,6 +54,7 @@ var (
+ 			utils.CachePreimagesFlag,
+ 			utils.OverrideCancun,
+ 			utils.OverrideVerkle,
++			utils.OverrideOysBioEVMExt,
+ 		}, utils.DatabaseFlags),
+ 		Description: `
+ The init command initializes a new genesis block and definition for the network.
+@@ -220,6 +221,10 @@ func initGenesis(ctx *cli.Context) error {
+ 		v := ctx.Uint64(utils.OverrideVerkle.Name)
+ 		overrides.OverrideVerkle = &v
+ 	}
++	if ctx.IsSet(utils.OverrideOysBioEVMExt.Name) {
++		v := ctx.Uint64(utils.OverrideOysBioEVMExt.Name)
++		overrides.OverrideOysBioEVMExt = &v
++	}
+ 	for _, name := range []string{"chaindata", "lightchaindata"} {
+ 		chaindb, err := stack.OpenDatabaseWithFreezer(name, 0, 0, ctx.String(utils.AncientFlag.Name), "", false)
+ 		if err != nil {
+diff --git a/cmd/geth/config.go b/cmd/geth/config.go
+index 5f52f1d..d34559d 100644
+--- a/cmd/geth/config.go
++++ b/cmd/geth/config.go
+@@ -177,6 +177,10 @@ func makeFullNode(ctx *cli.Context) (*node.Node, ethapi.Backend) {
+ 		v := ctx.Uint64(utils.OverrideVerkle.Name)
+ 		cfg.Eth.OverrideVerkle = &v
+ 	}
++	if ctx.IsSet(utils.OverrideOysBioEVMExt.Name) {
++		v := ctx.Uint64(utils.OverrideOysBioEVMExt.Name)
++		cfg.Eth.OverrideOysBioEVMExt = &v
++	}
+ 	backend, eth := utils.RegisterEthService(stack, &cfg.Eth)
+ 
+ 	// Create gauge with geth system and build information
+diff --git a/cmd/geth/main.go b/cmd/geth/main.go
+index 7cd2011..35533a0 100644
+--- a/cmd/geth/main.go
++++ b/cmd/geth/main.go
+@@ -67,6 +67,7 @@ var (
+ 		utils.SmartCardDaemonPathFlag,
+ 		utils.OverrideCancun,
+ 		utils.OverrideVerkle,
++		utils.OverrideOysBioEVMExt,
+ 		utils.EnablePersonal,
+ 		utils.TxPoolLocalsFlag,
+ 		utils.TxPoolNoLocalsFlag,
+diff --git a/cmd/utils/flags.go b/cmd/utils/flags.go
+index b813e52..a2c4870 100644
+--- a/cmd/utils/flags.go
++++ b/cmd/utils/flags.go
+@@ -247,6 +247,11 @@ var (
+ 		Usage:    "Manually specify the Cancun fork timestamp, overriding the bundled setting",
+ 		Category: flags.EthCategory,
+ 	}
++	OverrideOysBioEVMExt = &cli.Uint64Flag{
++		Name:     "override.oysbio-evmext",
++		Usage:    "Manually specify the OysBio EVM extension block (PUSH0, MCOPY, TLOAD/TSTORE), overriding the bundled setting (lab and test networks)",
++		Category: flags.EthCategory,
++	}
+ 	OverrideVerkle = &cli.Uint64Flag{
+ 		Name:     "override.verkle",
+ 		Usage:    "Manually specify the Verkle fork timestamp, overriding the bundled setting",
+diff --git a/core/genesis.go b/core/genesis.go
+index 54570ac..b01d259 100644
+--- a/core/genesis.go
++++ b/core/genesis.go
+@@ -210,6 +210,10 @@ func (e *GenesisMismatchError) Error() string {
+ type ChainOverrides struct {
+ 	OverrideCancun *uint64
+ 	OverrideVerkle *uint64
++
++	// OverrideOysBioEVMExt (OysBio Chain) sets the OysBio EVM extension block
++	// (ChainConfig.OysBioEVMExtBlock). For lab and test networks.
++	OverrideOysBioEVMExt *uint64
+ }
+ 
+ // SetupGenesisBlock writes or updates the genesis block in db.
+@@ -233,8 +237,16 @@ func SetupGenesisBlockWithOverride(db ethdb.Database, triedb *triedb.Database, g
+ 	if genesis != nil && genesis.Config == nil {
+ 		return params.AllEthashProtocolChanges, common.Hash{}, errGenesisNoConfig
+ 	}
+-	applyOverrides := func(config *params.ChainConfig) {
++	applyOverrides := func(config *params.ChainConfig, genesisHash common.Hash) {
+ 		if config != nil {
++			// OysBio Chain: the activation schedule bundled with the binary, then the
++			// explicit override (which wins).
++			if params.ApplyOysBioEVMExtSchedule(genesisHash, config) {
++				log.Info("OysBio EVM extension scheduled by this release", "block", config.OysBioEVMExtBlock)
++			}
++			if overrides != nil && overrides.OverrideOysBioEVMExt != nil {
++				config.OysBioEVMExtBlock = new(big.Int).SetUint64(*overrides.OverrideOysBioEVMExt)
++			}
+ 			if overrides != nil && overrides.OverrideCancun != nil {
+ 				config.CancunTime = overrides.OverrideCancun
+ 			}
+@@ -252,7 +264,7 @@ func SetupGenesisBlockWithOverride(db ethdb.Database, triedb *triedb.Database, g
+ 		} else {
+ 			log.Info("Writing custom genesis block")
+ 		}
+-		applyOverrides(genesis.Config)
++		applyOverrides(genesis.Config, genesis.ToBlock().Hash())
+ 		block, err := genesis.Commit(db, triedb)
+ 		if err != nil {
+ 			return genesis.Config, common.Hash{}, err
+@@ -268,7 +280,7 @@ func SetupGenesisBlockWithOverride(db ethdb.Database, triedb *triedb.Database, g
+ 		if genesis == nil {
+ 			genesis = DefaultGenesisBlock()
+ 		}
+-		applyOverrides(genesis.Config)
++		applyOverrides(genesis.Config, stored)
+ 		// Ensure the stored genesis matches with the given one.
+ 		hash := genesis.ToBlock().Hash()
+ 		if hash != stored {
+@@ -282,7 +294,7 @@ func SetupGenesisBlockWithOverride(db ethdb.Database, triedb *triedb.Database, g
+ 	}
+ 	// Check whether the genesis block is already written.
+ 	if genesis != nil {
+-		applyOverrides(genesis.Config)
++		applyOverrides(genesis.Config, stored)
+ 		hash := genesis.ToBlock().Hash()
+ 		if hash != stored {
+ 			return genesis.Config, hash, &GenesisMismatchError{stored, hash}
+@@ -290,7 +302,14 @@ func SetupGenesisBlockWithOverride(db ethdb.Database, triedb *triedb.Database, g
+ 	}
+ 	// Get the existing chain configuration.
+ 	newcfg := genesis.configOrDefault(stored)
+-	applyOverrides(newcfg)
++	if genesis == nil {
++		// OysBio Chain: configOrDefault returns a shared built-in config here
++		// (params.AllEthashProtocolChanges for a private network); apply the
++		// overrides to a copy so that the built-in config is never modified.
++		cpy := *newcfg
++		newcfg = &cpy
++	}
++	applyOverrides(newcfg, stored)
+ 	if err := newcfg.CheckConfigForkOrder(); err != nil {
+ 		return newcfg, common.Hash{}, err
+ 	}
+@@ -307,8 +326,18 @@ func SetupGenesisBlockWithOverride(db ethdb.Database, triedb *triedb.Database, g
+ 	// on top of an existing private network genesis block). In that case, only
+ 	// apply the overrides.
+ 	if genesis == nil && stored != params.MainnetGenesisHash {
+-		newcfg = storedcfg
+-		applyOverrides(newcfg)
++		// OysBio Chain: work on a copy, so that the compatibility check below
++		// compares the stored config with the new one. Without the copy both are
++		// the same object and a fork block moved below the head would pass.
++		newcfg = new(params.ChainConfig)
++		*newcfg = *storedcfg
++		applyOverrides(newcfg, stored)
++		// OysBio Chain: the fork-order check above ran on the built-in default;
++		// check the configuration this network will actually run (stored config
++		// plus schedule and overrides) as well.
++		if err := newcfg.CheckConfigForkOrder(); err != nil {
++			return newcfg, common.Hash{}, err
++		}
+ 	}
+ 	// Check config compatibility and write the config. Compatibility errors
+ 	// are returned to the caller unless we're already at block zero.
+@@ -317,6 +346,17 @@ func SetupGenesisBlockWithOverride(db ethdb.Database, triedb *triedb.Database, g
+ 		return newcfg, stored, errors.New("missing head header")
+ 	}
+ 	compatErr := storedcfg.CheckCompatible(newcfg, head.Number.Uint64(), head.Time)
++	// OysBio Chain: upstream lets an incompatible change through without a rewind when the
++	// rewind target would be block 0 (a fork block moved to 0 or 1 on a chain that is past
++	// it). For the OysBio EVM extension that would mark history as executed with the new
++	// opcodes although it was not, so refuse to start instead.
++	if s, n := storedcfg.OysBioEVMExtBlock, newcfg.OysBioEVMExtBlock; head.Number.Sign() > 0 {
++		same := (s == nil && n == nil) || (s != nil && n != nil && s.Cmp(n) == 0)
++		low := func(b *big.Int) bool { return b != nil && b.Cmp(common.Big1) <= 0 }
++		if !same && (low(s) || low(n)) {
++			return newcfg, stored, fmt.Errorf("refusing to move the OysBio EVM extension block from %v to %v on a chain at block %d", s, n, head.Number)
++		}
++	}
+ 	if compatErr != nil && ((head.Number.Uint64() != 0 && compatErr.RewindToBlock != 0) || (head.Time != 0 && compatErr.RewindToTime != 0)) {
+ 		return newcfg, stored, compatErr
+ 	}
+diff --git a/core/vm/interpreter.go b/core/vm/interpreter.go
+index 1968289..2788fc2 100644
+--- a/core/vm/interpreter.go
++++ b/core/vm/interpreter.go
+@@ -62,6 +62,10 @@ func NewEVMInterpreter(evm *EVM) *EVMInterpreter {
+ 		table = &shanghaiInstructionSet
+ 	case evm.chainRules.IsMerge:
+ 		table = &mergeInstructionSet
++	case evm.chainRules.IsOysBioEVMExt:
++		// OysBio Chain: London plus PUSH0, MCOPY, TLOAD/TSTORE from the
++		// extension block on (Clique blocks are never merged).
++		table = &oysbioEVMExtInstructionSet
+ 	case evm.chainRules.IsLondon:
+ 		table = &londonInstructionSet
+ 	case evm.chainRules.IsBerlin:
+diff --git a/core/vm/jump_table.go b/core/vm/jump_table.go
+index 65716f9..e3c822d 100644
+--- a/core/vm/jump_table.go
++++ b/core/vm/jump_table.go
+@@ -57,6 +57,7 @@ var (
+ 	mergeInstructionSet            = newMergeInstructionSet()
+ 	shanghaiInstructionSet         = newShanghaiInstructionSet()
+ 	cancunInstructionSet           = newCancunInstructionSet()
++	oysbioEVMExtInstructionSet     = newOysBioEVMExtInstructionSet()
+ )
+ 
+ // JumpTable contains the EVM opcodes supported at a given fork.
+@@ -90,6 +91,20 @@ func newCancunInstructionSet() JumpTable {
+ 	return validate(instructionSet)
+ }
+ 
++// newOysBioEVMExtInstructionSet returns the OysBio EVM extension (OysBio Chain): the
++// London instructions plus the execution opcodes PUSH0 (EIP-3855), MCOPY (EIP-5656)
++// and TLOAD/TSTORE (EIP-1153), using the unchanged upstream implementations. It
++// deliberately leaves out the rest of Shanghai and Cancun: no initcode metering
++// (EIP-3860), no BLOBHASH/BLOBBASEFEE (EIP-4844/7516) and no SELFDESTRUCT change
++// (EIP-6780). Chains select it with ChainConfig.OysBioEVMExtBlock.
++func newOysBioEVMExtInstructionSet() JumpTable {
++	instructionSet := newLondonInstructionSet()
++	enable3855(&instructionSet) // EIP-3855 PUSH0
++	enable5656(&instructionSet) // EIP-5656 MCOPY
++	enable1153(&instructionSet) // EIP-1153 TLOAD, TSTORE
++	return validate(instructionSet)
++}
++
+ func newShanghaiInstructionSet() JumpTable {
+ 	instructionSet := newMergeInstructionSet()
+ 	enable3855(&instructionSet) // PUSH0 instruction
+diff --git a/eth/backend.go b/eth/backend.go
+index 0a0813a..a01c504 100644
+--- a/eth/backend.go
++++ b/eth/backend.go
+@@ -213,6 +213,9 @@ func New(stack *node.Node, config *ethconfig.Config) (*Ethereum, error) {
+ 	if config.OverrideVerkle != nil {
+ 		overrides.OverrideVerkle = config.OverrideVerkle
+ 	}
++	if config.OverrideOysBioEVMExt != nil {
++		overrides.OverrideOysBioEVMExt = config.OverrideOysBioEVMExt
++	}
+ 	eth.blockchain, err = core.NewBlockChain(chainDb, cacheConfig, config.Genesis, &overrides, eth.engine, vmConfig, eth.shouldPreserve, &config.TransactionHistory)
+ 	if err != nil {
+ 		return nil, err
+diff --git a/eth/ethconfig/config.go b/eth/ethconfig/config.go
+index ad664af..5faa36e 100644
+--- a/eth/ethconfig/config.go
++++ b/eth/ethconfig/config.go
+@@ -157,6 +157,9 @@ type Config struct {
+ 	// OverrideCancun (TODO: remove after the fork)
+ 	OverrideCancun *uint64 `toml:",omitempty"`
+ 
++	// OverrideOysBioEVMExt (OysBio Chain) sets the OysBio EVM extension block.
++	OverrideOysBioEVMExt *uint64 `toml:",omitempty"`
++
+ 	// OverrideVerkle (TODO: remove after the fork)
+ 	OverrideVerkle *uint64 `toml:",omitempty"`
+ }
+diff --git a/eth/ethconfig/gen_config.go b/eth/ethconfig/gen_config.go
+index 2abddc9..89388e3 100644
+--- a/eth/ethconfig/gen_config.go
++++ b/eth/ethconfig/gen_config.go
+@@ -56,6 +56,7 @@ func (c Config) MarshalTOML() (interface{}, error) {
+ 		RPCTxFeeCap             float64
+ 		OverrideCancun          *uint64 `toml:",omitempty"`
+ 		OverrideVerkle          *uint64 `toml:",omitempty"`
++		OverrideOysBioEVMExt    *uint64 `toml:",omitempty"`
+ 	}
+ 	var enc Config
+ 	enc.Genesis = c.Genesis
+@@ -97,6 +98,7 @@ func (c Config) MarshalTOML() (interface{}, error) {
+ 	enc.RPCTxFeeCap = c.RPCTxFeeCap
+ 	enc.OverrideCancun = c.OverrideCancun
+ 	enc.OverrideVerkle = c.OverrideVerkle
++	enc.OverrideOysBioEVMExt = c.OverrideOysBioEVMExt
+ 	return &enc, nil
+ }
+ 
+@@ -142,6 +144,7 @@ func (c *Config) UnmarshalTOML(unmarshal func(interface{}) error) error {
+ 		RPCTxFeeCap             *float64
+ 		OverrideCancun          *uint64 `toml:",omitempty"`
+ 		OverrideVerkle          *uint64 `toml:",omitempty"`
++		OverrideOysBioEVMExt    *uint64 `toml:",omitempty"`
+ 	}
+ 	var dec Config
+ 	if err := unmarshal(&dec); err != nil {
+@@ -264,5 +267,8 @@ func (c *Config) UnmarshalTOML(unmarshal func(interface{}) error) error {
+ 	if dec.OverrideVerkle != nil {
+ 		c.OverrideVerkle = dec.OverrideVerkle
+ 	}
++	if dec.OverrideOysBioEVMExt != nil {
++		c.OverrideOysBioEVMExt = dec.OverrideOysBioEVMExt
++	}
+ 	return nil
+ }
+diff --git a/params/config.go b/params/config.go
+index 7f87650..c2369d4 100644
+--- a/params/config.go
++++ b/params/config.go
+@@ -346,6 +346,14 @@ type ChainConfig struct {
+ 	GrayGlacierBlock    *big.Int `json:"grayGlacierBlock,omitempty"`    // Eip-5133 (bomb delay) switch block (nil = no fork, 0 = already activated)
+ 	MergeNetsplitBlock  *big.Int `json:"mergeNetsplitBlock,omitempty"`  // Virtual fork after The Merge to use as a network splitter
+ 
++	// OysBioEVMExtBlock (OysBio Chain) activates the OysBio EVM extension from this
++	// block on: the execution opcodes PUSH0 (EIP-3855), MCOPY (EIP-5656) and
++	// TLOAD/TSTORE (EIP-1153), as specified in those EIPs, without the rest of
++	// Shanghai or Cancun (withdrawals, blobs, beacon root, initcode metering, warm
++	// coinbase, SELFDESTRUCT change), which a Clique network cannot run. It is block
++	// based like the other pre-merge forks. nil = not scheduled. Pre-merge networks only.
++	OysBioEVMExtBlock *big.Int `json:"oysbioEvmExtBlock,omitempty"`
++
+ 	// Fork scheduling was switched from blocks to timestamps here
+ 
+ 	ShanghaiTime *uint64 `json:"shanghaiTime,omitempty"` // Shanghai switch time (nil = no fork, 0 = already on shanghai)
+@@ -457,6 +465,9 @@ func (c *ChainConfig) Description() string {
+ 	if c.GrayGlacierBlock != nil {
+ 		banner += fmt.Sprintf(" - Gray Glacier:                #%-8v (https://github.com/ethereum/execution-specs/blob/master/network-upgrades/mainnet-upgrades/gray-glacier.md)\n", c.GrayGlacierBlock)
+ 	}
++	if c.OysBioEVMExtBlock != nil {
++		banner += fmt.Sprintf(" - OysBio EVM extension:        #%-8v (PUSH0 EIP-3855, MCOPY EIP-5656, TLOAD/TSTORE EIP-1153)\n", c.OysBioEVMExtBlock)
++	}
+ 	banner += "\n"
+ 
+ 	// Add a special section for the merge as it's non-obvious
+@@ -563,6 +574,12 @@ func (c *ChainConfig) IsGrayGlacier(num *big.Int) bool {
+ 	return isBlockForked(c.GrayGlacierBlock, num)
+ }
+ 
++// IsOysBioEVMExt returns whether num is at or after the OysBio EVM extension block
++// (PUSH0, MCOPY, TLOAD/TSTORE). It requires London and does not depend on the merge.
++func (c *ChainConfig) IsOysBioEVMExt(num *big.Int) bool {
++	return c.IsLondon(num) && isBlockForked(c.OysBioEVMExtBlock, num)
++}
++
+ // IsTerminalPoWBlock returns whether the given block is the last block of PoW stage.
+ func (c *ChainConfig) IsTerminalPoWBlock(parentTotalDiff *big.Int, totalDiff *big.Int) bool {
+ 	if c.TerminalTotalDifficulty == nil {
+@@ -642,6 +659,7 @@ func (c *ChainConfig) CheckConfigForkOrder() error {
+ 		{name: "arrowGlacierBlock", block: c.ArrowGlacierBlock, optional: true},
+ 		{name: "grayGlacierBlock", block: c.GrayGlacierBlock, optional: true},
+ 		{name: "mergeNetsplitBlock", block: c.MergeNetsplitBlock, optional: true},
++		{name: "oysbioEvmExtBlock", block: c.OysBioEVMExtBlock, optional: true},
+ 		{name: "shanghaiTime", timestamp: c.ShanghaiTime},
+ 		{name: "cancunTime", timestamp: c.CancunTime, optional: true},
+ 		{name: "pragueTime", timestamp: c.PragueTime, optional: true},
+@@ -681,6 +699,12 @@ func (c *ChainConfig) CheckConfigForkOrder() error {
+ 			lastFork = cur
+ 		}
+ 	}
++	// The OysBio EVM extension selects its own instruction set for pre-merge blocks
++	// (core/vm/interpreter.go); after the merge the standard forks take over, so the
++	// two must not be mixed in one configuration.
++	if c.OysBioEVMExtBlock != nil && (c.TerminalTotalDifficulty != nil || c.ShanghaiTime != nil) {
++		return fmt.Errorf("unsupported fork configuration: oysbioEvmExtBlock is for pre-merge (Clique) networks and cannot be combined with terminalTotalDifficulty or shanghaiTime")
++	}
+ 	return nil
+ }
+ 
+@@ -740,6 +764,9 @@ func (c *ChainConfig) checkCompatible(newcfg *ChainConfig, headNumber *big.Int,
+ 	if isForkBlockIncompatible(c.MergeNetsplitBlock, newcfg.MergeNetsplitBlock, headNumber) {
+ 		return newBlockCompatError("Merge netsplit fork block", c.MergeNetsplitBlock, newcfg.MergeNetsplitBlock)
+ 	}
++	if isForkBlockIncompatible(c.OysBioEVMExtBlock, newcfg.OysBioEVMExtBlock, headNumber) {
++		return newBlockCompatError("OysBio EVM extension fork block", c.OysBioEVMExtBlock, newcfg.OysBioEVMExtBlock)
++	}
+ 	if isForkTimestampIncompatible(c.ShanghaiTime, newcfg.ShanghaiTime, headTimestamp) {
+ 		return newTimestampCompatError("Shanghai fork timestamp", c.ShanghaiTime, newcfg.ShanghaiTime)
+ 	}
+@@ -915,6 +942,10 @@ type Rules struct {
+ 	IsBerlin, IsLondon                                      bool
+ 	IsMerge, IsShanghai, IsCancun, IsPrague                 bool
+ 	IsVerkle                                                bool
++
++	// IsOysBioEVMExt (OysBio Chain): PUSH0, MCOPY and TLOAD/TSTORE are available.
++	// Unlike Shanghai and Cancun it does not require the merge.
++	IsOysBioEVMExt bool
+ }
+ 
+ // Rules ensures c's ChainID is not nil.
+@@ -937,6 +968,7 @@ func (c *ChainConfig) Rules(num *big.Int, isMerge bool, timestamp uint64) Rules
+ 		IsIstanbul:       c.IsIstanbul(num),
+ 		IsBerlin:         c.IsBerlin(num),
+ 		IsLondon:         c.IsLondon(num),
++		IsOysBioEVMExt:   c.IsOysBioEVMExt(num),
+ 		IsMerge:          isMerge,
+ 		IsShanghai:       isMerge && c.IsShanghai(num, timestamp),
+ 		IsCancun:         isMerge && c.IsCancun(num, timestamp),
+diff --git a/params/oysbio.go b/params/oysbio.go
+new file mode 100644
+index 0000000..6b9f45f
+--- /dev/null
++++ b/params/oysbio.go
+@@ -0,0 +1,56 @@
++// Copyright 2026 OysBio Chain contributors
++// This file is part of the go-ethereum library, under the GNU LGPL v3 (see COPYING.LESSER).
++
++package params
++
++import (
++	"math/big"
++
++	"github.com/ethereum/go-ethereum/common"
++)
++
++// Genesis hashes of the running OysBio networks (block 0, read over RPC on 27 November 2026).
++var (
++	OysBioMainnetGenesisHash = common.HexToHash("0x0c2a77053c33b3b796c15daf41232c6065b76aafc775231058f3d7b80396c441") // chain ID 69797
++	OysBioTestnetGenesisHash = common.HexToHash("0x43c1d2bf71ef87c4b8232bb3739f829d53760498ef398d911c386abcc624aa45") // chain ID 69798
++)
++
++// OysBioEVMExtSchedule maps a network's genesis hash to the block at which the OysBio EVM
++// extension (ChainConfig.OysBioEVMExtBlock) activates on it. Nodes start without a genesis
++// file, so the schedule travels with the binary and is applied to the stored chain config at
++// start-up (core.SetupGenesisBlockWithOverride); genesis files and genesis hashes stay as
++// they are.
++//
++// For a scheduled network the release is authoritative, as the built-in configs are for
++// Ethereum's own networks: its entry replaces the block stored by an earlier release, so a
++// later release can move a block that has not been reached yet. Moving the block to or below
++// the head is a fork compatibility error: at start-up core.NewBlockChain then rewinds the
++// chain to before the block and re-imports (upstream handling of every fork), and a move to
++// block 0 or 1 on a chain past it is refused (core.SetupGenesisBlockWithOverride). An explicit
++// --override.oysbio-evmext wins over the schedule; it is meant for labs.
++//
++// A network without an entry keeps the block stored in its database. So once a release with
++// an entry for a network has shipped, later releases must keep an entry for that network: to
++// withdraw the activation, move it to a block far in the future; never delete the entry.
++//
++// EMPTY ON PURPOSE: neither the OysBio testnet nor the mainnet is scheduled. Adding an entry
++// is a hard fork and needs a separate, approved release.
++var OysBioEVMExtSchedule = map[common.Hash]uint64{}
++
++// ApplyOysBioEVMExtSchedule sets cfg.OysBioEVMExtBlock to the block that OysBioEVMExtSchedule
++// holds for the network identified by genesisHash, replacing any other value. A network
++// without an entry keeps its config. It reports whether cfg was changed.
++func ApplyOysBioEVMExtSchedule(genesisHash common.Hash, cfg *ChainConfig) bool {
++	if cfg == nil {
++		return false
++	}
++	block, ok := OysBioEVMExtSchedule[genesisHash]
++	if !ok {
++		return false
++	}
++	if cur := cfg.OysBioEVMExtBlock; cur != nil && cur.IsUint64() && cur.Uint64() == block {
++		return false
++	}
++	cfg.OysBioEVMExtBlock = new(big.Int).SetUint64(block)
++	return true
++}

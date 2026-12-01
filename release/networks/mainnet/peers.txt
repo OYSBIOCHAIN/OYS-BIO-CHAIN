@@ -1,0 +1,3 @@
+# Public OysBio nodes for MAINNET, one enode per line (public IP, mainnet p2p port 30303):
+#   enode://<128 hex>@<public IP>:30303
+# Not published yet: public boot nodes are announced here when they are online.

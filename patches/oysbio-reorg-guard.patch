@@ -1,0 +1,768 @@
+diff --git a/consensus/clique/safe.go b/consensus/clique/safe.go
+new file mode 100644
+index 000000000..a97b952aa
+--- /dev/null
++++ b/consensus/clique/safe.go
+@@ -0,0 +1,26 @@
++// OysBio Chain: what the reorg guard in core (core/oysbio_safe.go) needs from
++// Clique to find the "safe" block of a chain.
++//
++// A block is safe once a majority of the current signers (len(signers)/2+1, the
++// number Clique needs to keep sealing without the fallback rule) have each
++// sealed it or a block on top of it, and after that a majority sealed again.
++// A signer that runs alone on the fallback rule never makes its own blocks
++// safe, and the node does not reorganise below its safe block.
++
++package clique
++
++import (
++	"github.com/ethereum/go-ethereum/common"
++	"github.com/ethereum/go-ethereum/consensus"
++	"github.com/ethereum/go-ethereum/core/types"
++)
++
++// SignersAt returns the authorised signers (ascending) in the voting snapshot
++// at header, that is after header has been applied.
++func (c *Clique) SignersAt(chain consensus.ChainHeaderReader, header *types.Header) ([]common.Address, error) {
++	snap, err := c.snapshot(chain, header.Number.Uint64(), header.Hash(), nil)
++	if err != nil {
++		return nil, err
++	}
++	return snap.signers(), nil
++}
+diff --git a/consensus/clique/safe_test.go b/consensus/clique/safe_test.go
+new file mode 100644
+index 000000000..aed1fb451
+--- /dev/null
++++ b/consensus/clique/safe_test.go
+@@ -0,0 +1,327 @@
++// OysBio Chain: tests for the Clique safe block and the reorg guard
++// (consensus/clique/safe.go, core/oysbio_safe.go).
++
++package clique
++
++import (
++	"bytes"
++	"math/big"
++	"testing"
++
++	"github.com/ethereum/go-ethereum/common"
++	"github.com/ethereum/go-ethereum/consensus"
++	"github.com/ethereum/go-ethereum/core"
++	"github.com/ethereum/go-ethereum/core/rawdb"
++	"github.com/ethereum/go-ethereum/core/types"
++	"github.com/ethereum/go-ethereum/core/vm"
++	"github.com/ethereum/go-ethereum/ethdb"
++	"github.com/ethereum/go-ethereum/params"
++)
++
++// guardEnv builds Clique test chains with real (in-turn / out-of-turn)
++// difficulties, so total difficulty and fork choice behave as on a live network.
++type guardEnv struct {
++	t        *testing.T
++	accounts *testerAccountPool
++	names    []string
++	sorted   []common.Address
++	genesis  *core.Genesis
++	config   *params.ChainConfig
++}
++
++func newGuardEnv(t *testing.T, names ...string) *guardEnv {
++	env := &guardEnv{t: t, accounts: newTesterAccountPool(), names: names}
++	for _, n := range names {
++		env.sorted = append(env.sorted, env.accounts.address(n))
++	}
++	for i := 0; i < len(env.sorted); i++ {
++		for j := i + 1; j < len(env.sorted); j++ {
++			if bytes.Compare(env.sorted[i][:], env.sorted[j][:]) > 0 {
++				env.sorted[i], env.sorted[j] = env.sorted[j], env.sorted[i]
++			}
++		}
++	}
++	env.genesis = &core.Genesis{
++		ExtraData: make([]byte, extraVanity+common.AddressLength*len(env.sorted)+extraSeal),
++		BaseFee:   big.NewInt(params.InitialBaseFee),
++	}
++	for i, s := range env.sorted {
++		copy(env.genesis.ExtraData[extraVanity+i*common.AddressLength:], s[:])
++	}
++	config := *params.TestChainConfig
++	config.Clique = &params.CliqueConfig{Period: 3, Epoch: 30000, FallbackDelay: 6}
++	env.config = &config
++	env.genesis.Config = env.config
++	return env
++}
++
++func (env *guardEnv) engine() *Clique { return New(env.config.Clique, rawdb.NewMemoryDatabase()) }
++
++func (env *guardEnv) difficulty(number uint64, signer string) *big.Int {
++	addr := env.accounts.address(signer)
++	for i, s := range env.sorted {
++		if s == addr && number%uint64(len(env.sorted)) == uint64(i) {
++			return new(big.Int).Set(diffInTurn)
++		}
++	}
++	return new(big.Int).Set(diffNoTurn)
++}
++
++// chain returns len(spec) sealed blocks on top of genesis. Identical prefixes
++// give identical blocks (signing is deterministic), so forks share ancestors.
++func (env *guardEnv) chain(spec []fallbackBlock) []*types.Block {
++	_, blocks, _ := core.GenerateChainWithGenesis(env.genesis, env.engine(), len(spec), func(i int, gen *core.BlockGen) {
++		gen.OffsetTime(int64(spec[i].gap) - 10)
++	})
++	for i, block := range blocks {
++		header := block.Header()
++		if i > 0 {
++			header.ParentHash = blocks[i-1].Hash()
++		}
++		header.Extra = make([]byte, extraVanity+extraSeal)
++		header.Difficulty = env.difficulty(header.Number.Uint64(), spec[i].signer)
++		env.accounts.sign(header, spec[i].signer)
++		blocks[i] = block.WithSeal(header)
++	}
++	return blocks
++}
++
++func (env *guardEnv) newChain(db ethdb.Database, engine consensus.Engine) *core.BlockChain {
++	chain, err := core.NewBlockChain(db, nil, env.genesis, nil, engine, vm.Config{}, nil, nil)
++	if err != nil {
++		env.t.Fatalf("failed to create chain: %v", err)
++	}
++	return chain
++}
++
++func (env *guardEnv) insert(chain *core.BlockChain, blocks []*types.Block) {
++	env.t.Helper()
++	if k, err := chain.InsertChain(blocks); err != nil {
++		env.t.Fatalf("import failed at block %d: %v", blocks[k].NumberU64(), err)
++	}
++}
++
++func td(chain *core.BlockChain, b *types.Block) *big.Int { return chain.GetTd(b.Hash(), b.NumberU64()) }
++
++func safeNumber(chain *core.BlockChain) int64 {
++	if h := chain.CurrentSafeBlock(); h != nil {
++		return h.Number.Int64()
++	}
++	return -1
++}
++
++// hideGuard wraps the engine so the chain cannot see SignersAt: a node without
++// the reorg guard, to show what the guard prevents.
++type hideGuard struct{ consensus.Engine }
++
++func seq(signers string, gap uint64) []fallbackBlock {
++	out := make([]fallbackBlock, len(signers))
++	for i, s := range signers {
++		out[i] = fallbackBlock{string(s), gap}
++	}
++	return out
++}
++
++func join(parts ...[]fallbackBlock) []fallbackBlock {
++	var out []fallbackBlock
++	for _, p := range parts {
++		out = append(out, p...)
++	}
++	return out
++}
++
++func TestSafeBlock(t *testing.T) {
++	tests := []struct {
++		name    string
++		signers []string
++		blocks  []fallbackBlock
++		safe    int64
++	}{
++		// Two rounds: [b, r] holds a majority, and so does (r, head].
++		{"all three online: safe trails the head by two rounds", []string{"A", "B", "C"}, seq("ABCABC", 3), 3},
++		{"one signer alone: its own blocks never become safe", []string{"A", "B", "C"},
++			join(seq("ABCABC", 3), seq("AAA", 9)), 4},
++		{"only one signer ever sealed: genesis is the only safe block", []string{"A", "B", "C"},
++			join(seq("A", 3), seq("AAA", 9)), 0},
++		{"two of three alternating", []string{"A", "B", "C"}, seq("ABABAB", 3), 3},
++		{"five signers need three", []string{"A", "B", "C", "D", "E"}, seq("ABCDEABC", 3), 3},
++		{"five signers, two online: nothing new becomes safe", []string{"A", "B", "C", "D", "E"},
++			join(seq("ABCDEABCDE", 3), seq("DED", 9)), 5},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			env := newGuardEnv(t, tt.signers...)
++			db := rawdb.NewMemoryDatabase()
++			chain := env.newChain(db, env.engine())
++			env.insert(chain, env.chain(tt.blocks))
++			if got := safeNumber(chain); got != tt.safe {
++				t.Fatalf("safe block %d, want %d", got, tt.safe)
++			}
++			chain.Stop()
++			// After a restart (nothing cached) the node finds the same safe block.
++			chain = env.newChain(db, env.engine())
++			defer chain.Stop()
++			if got := safeNumber(chain); got != tt.safe {
++				t.Fatalf("after restart: safe block %d, want %d", got, tt.safe)
++			}
++		})
++	}
++}
++
++// One signer builds a heavier fork from below the safe block, with past
++// timestamps one fallback interval apart. Without the guard the node switches
++// to it and the confirmed blocks are undone; with the guard it keeps its chain.
++func TestReorgGuardStopsLoneSignerRewrite(t *testing.T) {
++	env := newGuardEnv(t, "A", "B", "C")
++	prefix := seq("AB", 3)
++	honest := env.chain(join(prefix, seq("CABCAB", 3)))                      // blocks 1..8
++	attack := env.chain(join(prefix, seq("AAAAAAAAAAAAAAAAAAAAAAAAA", 9)))[2:] // blocks 3..27, A alone
++
++	for _, guarded := range []bool{false, true} {
++		var engine consensus.Engine = env.engine()
++		if !guarded {
++			engine = hideGuard{engine}
++		}
++		chain := env.newChain(rawdb.NewMemoryDatabase(), engine)
++		env.insert(chain, honest)
++		head := chain.CurrentBlock()
++		if safeNumber(chain) != 5 && guarded {
++			t.Fatalf("safe block %d before the attack, want 5", safeNumber(chain))
++		}
++		if td(chain, honest[len(honest)-1]).Cmp(big.NewInt(0)) <= 0 {
++			t.Fatal("no td")
++		}
++		env.insert(chain, attack)
++		if td(chain, attack[len(attack)-1]).Cmp(td(chain, honest[len(honest)-1])) <= 0 {
++			t.Fatal("test setup: the attack fork must be heavier than the honest chain")
++		}
++		switched := chain.CurrentBlock().Hash() == attack[len(attack)-1].Hash()
++		if !guarded && !switched {
++			t.Fatal("without the guard the heavier fork should have won (test setup)")
++		}
++		if guarded {
++			if switched || chain.CurrentBlock().Hash() != head.Hash() {
++				t.Fatalf("guard: head moved to %d %x, want to stay at %d", chain.CurrentBlock().Number, chain.CurrentBlock().Hash(), head.Number)
++			}
++			if safeNumber(chain) != 5 {
++				t.Fatalf("guard: safe block %d, want 5", safeNumber(chain))
++			}
++			if !chain.HasBlock(attack[len(attack)-1].Hash(), attack[len(attack)-1].NumberU64()) {
++				t.Fatal("the refused fork should still be stored as a side chain")
++			}
++			// The honest chain keeps growing on top of the guarded head.
++			more := env.chain(join(prefix, seq("CABCABCAB", 3)))[8:]
++			env.insert(chain, more)
++			if chain.CurrentBlock().Hash() != more[len(more)-1].Hash() {
++				t.Fatal("guard: honest blocks after the refusal were not accepted")
++			}
++		}
++		chain.Stop()
++	}
++}
++
++// Normal reorgs that keep the safe block still happen.
++func TestReorgGuardAllowsReorgAboveSafe(t *testing.T) {
++	env := newGuardEnv(t, "A", "B", "C")
++	prefix := seq("ABCAB", 3) // safe = 4 after block 5
++	chain := env.newChain(rawdb.NewMemoryDatabase(), env.engine())
++	defer chain.Stop()
++	short := env.chain(join(prefix, seq("A", 3)))     // 6 = A
++	long := env.chain(join(prefix, seq("CAB", 3)))[5:] // 6' = C, 7' = A, 8' = B: heavier whatever the turn order, forks at the safe block
++	env.insert(chain, short)
++	env.insert(chain, long)
++	if chain.CurrentBlock().Hash() != long[len(long)-1].Hash() {
++		t.Fatalf("heavier fork above the safe block was not adopted: head %d", chain.CurrentBlock().Number)
++	}
++}
++
++// A node on the minority side of a split (only its own signer sealed since the
++// split, so nothing above the split is safe) still follows the majority after
++// the network heals.
++func TestReorgGuardMinorityFollowsMajority(t *testing.T) {
++	env := newGuardEnv(t, "A", "B", "C")
++	prefix := seq("ABC", 3)
++	minority := env.chain(join(prefix, seq("A", 3), seq("AA", 9))) // A cut off, sealing alone
++	majorityBC := env.chain(join(prefix, seq("BCBCBC", 3)))[3:]    // B and C together
++	chain := env.newChain(rawdb.NewMemoryDatabase(), env.engine())
++	defer chain.Stop()
++	env.insert(chain, minority)
++	env.insert(chain, majorityBC)
++	if chain.CurrentBlock().Hash() != majorityBC[len(majorityBC)-1].Hash() {
++		t.Fatalf("minority node did not follow the majority: head %d", chain.CurrentBlock().Number)
++	}
++	if safeNumber(chain) != 6 {
++		t.Fatalf("safe block %d after joining the majority, want 6", safeNumber(chain))
++	}
++}
++
++// After a three-way split heals, a signer can switch forks in between: here A
++// sealed alone on its side, then switched to C's side, while B joined A's old
++// side and sealed one block on it. B's chain then holds blocks of two signers
++// after the split, but A no longer supports it. With a one-round rule B guarded
++// A's old block and the nodes never joined again (lab); with two rounds B
++// follows the majority.
++func TestReorgGuardThreeWaySplitHeals(t *testing.T) {
++	env := newGuardEnv(t, "A", "B", "C")
++	prefix := seq("ABCABC", 3)
++	bSide := env.chain(join(prefix, seq("AAA", 9), seq("B", 3)))             // 7-9 A alone, 10 B
++	cSide := env.chain(join(prefix, seq("CCC", 9), seq("ACA", 3)))[6:]       // 7-9 C alone, 10-12 A and C
++	chain := env.newChain(rawdb.NewMemoryDatabase(), env.engine())
++	defer chain.Stop()
++	env.insert(chain, bSide)
++	if got := safeNumber(chain); got > 6 {
++		t.Fatalf("B's side: safe block %d is above the split (6)", got)
++	}
++	env.insert(chain, cSide)
++	if chain.CurrentBlock().Hash() != cSide[len(cSide)-1].Hash() {
++		t.Fatalf("B did not join the majority after the split healed: head %d", chain.CurrentBlock().Number)
++	}
++}
++
++// The operator recovery path: rewinding below the safe block (debug_setHead)
++// lets the node take the other chain.
++func TestReorgGuardSetHeadRecovery(t *testing.T) {
++	env := newGuardEnv(t, "A", "B", "C")
++	prefix := seq("AB", 3)
++	mine := env.chain(join(prefix, seq("CABCAB", 3)))
++	other := env.chain(join(prefix, seq("AAAAAAAAAAAAAAAAAAAAAAAAA", 9)))[2:]
++	chain := env.newChain(rawdb.NewMemoryDatabase(), env.engine())
++	defer chain.Stop()
++	env.insert(chain, mine)
++	env.insert(chain, other)
++	if chain.CurrentBlock().Hash() != mine[len(mine)-1].Hash() {
++		t.Fatal("guard did not hold")
++	}
++	if err := chain.SetHead(2); err != nil {
++		t.Fatalf("SetHead: %v", err)
++	}
++	if got := safeNumber(chain); got > 2 {
++		t.Fatalf("safe block %d after SetHead(2)", got)
++	}
++	env.insert(chain, other)
++	if chain.CurrentBlock().Hash() != other[len(other)-1].Hash() {
++		t.Fatalf("after SetHead the other chain was not adopted: head %d", chain.CurrentBlock().Number)
++	}
++}
++
++// Audit note: snapshot.apply no longer rejects a recent signer by itself; it
++// relies on verifySeal having checked every header first. A batch with a bad
++// header must stop exactly there, and a later valid chain must still import.
++func TestBatchStopsAtEarlyFallbackBlock(t *testing.T) {
++	env := newGuardEnv(t, "A", "B", "C")
++	bad := env.chain(join(seq("A", 3), []fallbackBlock{{"A", 8}}, seq("B", 3))) // A again after 8 s: too early
++	chain := env.newChain(rawdb.NewMemoryDatabase(), env.engine())
++	defer chain.Stop()
++	k, err := chain.InsertChain(bad)
++	if k != 1 || err != errRecentlySigned {
++		t.Fatalf("have index %d error %v, want index 1 %v", k, err, errRecentlySigned)
++	}
++	if chain.CurrentBlock().Number.Uint64() != 1 {
++		t.Fatalf("head %d after the failed batch, want 1", chain.CurrentBlock().Number)
++	}
++	good := env.chain(join(seq("A", 3), []fallbackBlock{{"A", 9}}, seq("B", 3)))
++	env.insert(chain, good)
++	if chain.CurrentBlock().Hash() != good[2].Hash() {
++		t.Fatal("valid chain after the failed batch was not imported")
++	}
++}
+diff --git a/core/blockchain.go b/core/blockchain.go
+index b1bbc3d59..a5e5c6f4a 100644
+--- a/core/blockchain.go
++++ b/core/blockchain.go
+@@ -259,6 +259,8 @@ type BlockChain struct {
+ 	processor  Processor // Block transaction processor interface
+ 	forker     *ForkChoice
+ 	vmConfig   vm.Config
++
++	safe *safeTracker // OysBio Chain: Clique safe block and reorg guard, nil if unused
+ }
+ 
+ // NewBlockChain returns a fully initialised block chain using information
+@@ -305,6 +307,7 @@ func NewBlockChain(db ethdb.Database, cacheConfig *CacheConfig, genesis *Genesis
+ 	}
+ 	bc.flushInterval.Store(int64(cacheConfig.TrieTimeLimit))
+ 	bc.forker = NewForkChoice(bc, shouldPreserve)
++	bc.setupSafeGuard()
+ 	bc.stateCache = state.NewDatabaseWithNodeDB(bc.db, bc.triedb)
+ 	bc.validator = NewBlockValidator(chainConfig, bc, engine)
+ 	bc.prefetcher = newStatePrefetcher(chainConfig, bc, engine)
+@@ -560,6 +563,8 @@ func (bc *BlockChain) loadLastState() error {
+ 	if pivot := rawdb.ReadLastPivotNumber(bc.db); pivot != nil {
+ 		log.Info("Loaded last snap-sync pivot marker", "number", *pivot)
+ 	}
++	// OysBio Chain: the safe block follows the head (Clique majority rule).
++	bc.updateSafe(headBlock.Header())
+ 	return nil
+ }
+ 
+@@ -944,6 +949,9 @@ func (bc *BlockChain) writeHeadBlock(block *types.Block) {
+ 
+ 	bc.currentBlock.Store(block.Header())
+ 	headBlockGauge.Update(int64(block.NumberU64()))
++
++	// OysBio Chain: the safe block follows the head (Clique majority rule).
++	bc.updateSafe(block.Header())
+ }
+ 
+ // stopWithoutSaving stops the blockchain service. If any imports are currently in progress
+diff --git a/core/forkchoice.go b/core/forkchoice.go
+index b293c851b..4a55569f5 100644
+--- a/core/forkchoice.go
++++ b/core/forkchoice.go
+@@ -54,6 +54,16 @@ type ForkChoice struct {
+ 	// local td is equal to the extern one. It can be nil for light
+ 	// client
+ 	preserve func(header *types.Header) bool
++
++	// guard (OysBio Chain) may veto a reorg that the rule above would apply,
++	// see core/oysbio_safe.go. Nil means no guard.
++	guard func(current, extern *types.Header) bool
++}
++
++// SetReorgGuard installs fn as the reorg guard (OysBio Chain): when the fork
++// choice rule decides to switch from current to extern, fn can keep current.
++func (f *ForkChoice) SetReorgGuard(fn func(current, extern *types.Header) bool) {
++	f.guard = fn
+ }
+ 
+ func NewForkChoice(chainReader ChainReader, preserve func(header *types.Header) bool) *ForkChoice {
+@@ -75,6 +85,15 @@ func NewForkChoice(chainReader ChainReader, preserve func(header *types.Header)
+ // total difficulty is higher. In the extern mode, the trusted
+ // header is always selected as the head.
+ func (f *ForkChoice) ReorgNeeded(current *types.Header, extern *types.Header) (bool, error) {
++	reorg, err := f.reorgNeeded(current, extern)
++	if err == nil && reorg && f.guard != nil && !f.guard(current, extern) {
++		return false, nil
++	}
++	return reorg, err
++}
++
++// reorgNeeded is the upstream fork choice rule (highest total difficulty).
++func (f *ForkChoice) reorgNeeded(current *types.Header, extern *types.Header) (bool, error) {
+ 	var (
+ 		localTD  = f.chain.GetTd(current.Hash(), current.Number.Uint64())
+ 		externTd = f.chain.GetTd(extern.Hash(), extern.Number.Uint64())
+diff --git a/core/oysbio_safe.go b/core/oysbio_safe.go
+new file mode 100644
+index 000000000..e0d15e77b
+--- /dev/null
++++ b/core/oysbio_safe.go
+@@ -0,0 +1,301 @@
++// OysBio Chain: the Clique "safe" block and the reorg guard that keeps it.
++//
++// A block is safe once a majority of the current Clique signers
++// (len(signers)/2+1) have each sealed it or a block on top of it, and after
++// that a majority sealed again (two rounds, see safeHeader). The node
++// publishes it as the "safe" block tag of the JSON-RPC API and refuses any
++// reorg that would drop it.
++//
++// Why: with the OysBio fallback rule (CliqueConfig.FallbackDelay) one signer can
++// seal alone, one block per period+fallbackDelay seconds. Such a signer can
++// also build a fork with back-dated timestamps from an old block, as many
++// blocks as the time since then allows, all at once. Plain total-difficulty
++// fork choice would accept that fork as soon as it outweighs the real chain,
++// for example after the other signers went offline or after the network was
++// halted, and blocks that the majority had already confirmed would be undone.
++// The guard stops that: a fork that leaves out the safe block is kept as a
++// side chain and never becomes the head. Only an operator can go below the safe
++// block (debug_setHead), see docs/runbook-darurat.md.
++//
++// The guard only applies to Clique chains with FallbackDelay > 0. It changes
++// which valid chain a node follows, never which blocks are valid.
++
++package core
++
++import (
++	"slices"
++	"sync"
++	"time"
++
++	"github.com/ethereum/go-ethereum/common"
++	"github.com/ethereum/go-ethereum/common/lru"
++	"github.com/ethereum/go-ethereum/consensus"
++	"github.com/ethereum/go-ethereum/core/types"
++	"github.com/ethereum/go-ethereum/log"
++	"github.com/ethereum/go-ethereum/metrics"
++)
++
++const (
++	safeCacheSize = 4096
++	// maxSafeWalk bounds the header walk when nothing is cached for a chain
++	// (after a restart). Over 100 days of blocks at 9 seconds each; a chain that
++	// went that long without a majority gets no safe block until one seals again.
++	maxSafeWalk = 1 << 20
++)
++
++var reorgRefusedMeter = metrics.NewRegisteredMeter("chain/reorg/refused", nil)
++
++// cliqueSigners is what the guard needs from the consensus engine. The Clique
++// engine implements it (consensus/clique/safe.go).
++type cliqueSigners interface {
++	Author(header *types.Header) (common.Address, error)
++	SignersAt(chain consensus.ChainHeaderReader, header *types.Header) ([]common.Address, error)
++}
++
++// sealedBy is the newest block one signer sealed on a chain.
++type sealedBy struct {
++	signer common.Address
++	number uint64
++	hash   common.Hash
++}
++
++// safeEntry describes one chain head: the newest block of each of the signers
++// that sealed most recently on that chain, newest first, at most need of them.
++type safeEntry struct {
++	signers  []common.Address // authorised signers at the head (ascending)
++	latest   []sealedBy
++	complete bool // latest is exact: it has need entries, or the walk reached genesis
++}
++
++func (e *safeEntry) need() int { return len(e.signers)/2 + 1 }
++
++type safeTracker struct {
++	bc     *BlockChain
++	engine cliqueSigners
++	cache  *lru.Cache[common.Hash, *safeEntry]
++	joins  *lru.Cache[common.Hash, joinPoint] // side-chain block -> where its chain meets ours
++
++	headMu   sync.Mutex
++	lastHead common.Hash
++
++	logMu      sync.Mutex
++	lastLogAt  time.Time
++	suppressed int
++}
++
++// joinPoint is the highest ancestor of a block that was on the canonical chain
++// when it was computed.
++type joinPoint struct {
++	number uint64
++	hash   common.Hash
++}
++
++// setupSafeGuard installs the tracker and the reorg guard on Clique chains that
++// use the OysBio fallback rule.
++func (bc *BlockChain) setupSafeGuard() {
++	if bc.chainConfig.Clique == nil || bc.chainConfig.Clique.FallbackDelay == 0 {
++		return
++	}
++	engine := bc.engine
++	if inner, ok := engine.(interface{ InnerEngine() consensus.Engine }); ok {
++		engine = inner.InnerEngine()
++	}
++	signers, ok := engine.(cliqueSigners)
++	if !ok {
++		return
++	}
++	bc.safe = &safeTracker{
++		bc: bc, engine: signers,
++		cache: lru.NewCache[common.Hash, *safeEntry](safeCacheSize),
++		joins: lru.NewCache[common.Hash, joinPoint](safeCacheSize),
++	}
++	bc.forker.SetReorgGuard(bc.safe.allowReorg)
++	log.Info("Reorg guard enabled: the node keeps the block a majority of signers has confirmed (OysBio)")
++}
++
++// updateSafe publishes the safe block of the chain ending at head.
++func (bc *BlockChain) updateSafe(head *types.Header) {
++	if bc.safe == nil || head == nil {
++		return
++	}
++	// A head that does not extend the previous one means the canonical chain
++	// changed below it: cached join points may be stale.
++	t := bc.safe
++	t.headMu.Lock()
++	if t.lastHead != (common.Hash{}) && head.ParentHash != t.lastHead && head.Hash() != t.lastHead {
++		t.joins.Purge()
++	}
++	t.lastHead = head.Hash()
++	t.headMu.Unlock()
++	bc.SetSafe(t.safeHeader(head))
++}
++
++// safeHeader returns the safe block of the chain ending at head, or nil if it
++// is not known (no majority within maxSafeWalk blocks).
++//
++// Two rounds: block b is safe once a majority of signers sealed blocks in
++// [b, r] (round one) and a majority again sealed blocks after r (round two).
++// The second round shows that a majority built on a chain on which the first
++// round was already complete. With one round only, a block sealed by a signer
++// that has since switched to another fork still counts for it: after a full
++// three-way split, honest nodes then guarded conflicting blocks and never
++// joined again (found in the lab). The highest such b: r+1 is the start of the
++// shortest majority suffix ending at head, b the start of the shortest
++// majority suffix ending at r.
++func (t *safeTracker) safeHeader(head *types.Header) *types.Header {
++	r1, ok := t.majorityStart(head)
++	if !ok || r1 == nil {
++		return r1
++	}
++	if r1.Number.Sign() == 0 {
++		return r1
++	}
++	r := t.bc.GetHeader(r1.ParentHash, r1.Number.Uint64()-1)
++	if r == nil {
++		return nil
++	}
++	b, _ := t.majorityStart(r)
++	return b
++}
++
++// majorityStart returns the newest block b such that a majority of signers
++// sealed blocks in [b, head]: genesis if fewer than a majority ever sealed on
++// this chain, nil (and false) if that is not known.
++func (t *safeTracker) majorityStart(head *types.Header) (*types.Header, bool) {
++	if head.Number.Sign() == 0 {
++		return head, true
++	}
++	e := t.entry(head)
++	if e == nil {
++		return nil, false
++	}
++	if need := e.need(); len(e.latest) >= need {
++		b := e.latest[need-1]
++		h := t.bc.GetHeader(b.hash, b.number)
++		return h, h != nil
++	}
++	if e.complete {
++		return t.bc.genesisBlock.Header(), true
++	}
++	return nil, false
++}
++
++// entry computes (and caches) the safeEntry of head. It walks back from head
++// until it has seen a majority of distinct signers, reaches genesis, or meets an
++// ancestor whose entry is cached and was computed for the same signer set.
++func (t *safeTracker) entry(head *types.Header) *safeEntry {
++	if e, ok := t.cache.Get(head.Hash()); ok {
++		return e
++	}
++	signers, err := t.engine.SignersAt(t.bc, head)
++	if err != nil || len(signers) == 0 {
++		return nil
++	}
++	e := &safeEntry{signers: signers}
++	need := e.need()
++	seen := make(map[common.Address]bool, need)
++	add := func(b sealedBy) {
++		if !seen[b.signer] && len(e.latest) < need {
++			seen[b.signer] = true
++			e.latest = append(e.latest, b)
++		}
++	}
++	h := head
++	for steps := 0; ; steps++ {
++		number := h.Number.Uint64()
++		if number == 0 {
++			e.complete = true
++			break
++		}
++		if steps > 0 {
++			if prev, ok := t.cache.Get(h.Hash()); ok && slices.Equal(prev.signers, signers) {
++				// Every block above h is newer than anything in prev.
++				for _, b := range prev.latest {
++					add(b)
++				}
++				e.complete = len(e.latest) >= need || prev.complete
++				break
++			}
++		}
++		if steps >= maxSafeWalk {
++			break
++		}
++		if signer, err := t.engine.Author(h); err == nil {
++			if _, ok := slices.BinarySearchFunc(signers, signer, common.Address.Cmp); ok {
++				add(sealedBy{signer: signer, number: number, hash: h.Hash()})
++			}
++		}
++		if len(e.latest) >= need {
++			e.complete = true
++			break
++		}
++		if h = t.bc.GetHeader(h.ParentHash, number-1); h == nil {
++			break
++		}
++	}
++	t.cache.Add(head.Hash(), e)
++	return e
++}
++
++// allowReorg is the reorg guard: the fork choice rule wants to switch from
++// current to extern, which is allowed only if extern's chain contains the safe
++// block of current's chain.
++func (t *safeTracker) allowReorg(current, extern *types.Header) bool {
++	if extern.ParentHash == current.Hash() {
++		return true // extends the head, not a reorg
++	}
++	safe := t.safeHeader(current)
++	if safe == nil || safe.Number.Sign() == 0 {
++		return true
++	}
++	// extern's chain contains the safe block if it meets our (canonical) chain
++	// at or above it.
++	join, ok := t.join(extern, current.Number.Uint64())
++	if ok && join.number >= safe.Number.Uint64() {
++		return true
++	}
++	reorgRefusedMeter.Mark(1)
++	t.logRefused(current, extern, safe, join)
++	return false
++}
++
++// join finds the highest ancestor of h that is on the canonical chain (at or
++// below headNum). A refused fork arrives block by block, so the answer for its
++// parent is cached and each new block costs O(1) instead of a walk to the fork.
++func (t *safeTracker) join(h *types.Header, headNum uint64) (joinPoint, bool) {
++	start := h.Hash()
++	for h != nil {
++		n := h.Number.Uint64()
++		if n <= headNum && t.bc.GetCanonicalHash(n) == h.Hash() {
++			jp := joinPoint{number: n, hash: h.Hash()}
++			t.joins.Add(start, jp)
++			return jp, true
++		}
++		if jp, ok := t.joins.Get(h.Hash()); ok && t.bc.GetCanonicalHash(jp.number) == jp.hash {
++			t.joins.Add(start, jp)
++			return jp, true
++		}
++		if n == 0 {
++			break
++		}
++		h = t.bc.GetHeader(h.ParentHash, n-1)
++	}
++	return joinPoint{}, false
++}
++
++// logRefused logs refusals at most every 10 seconds: a refused fork can arrive
++// as thousands of blocks.
++func (t *safeTracker) logRefused(current, extern, safe *types.Header, join joinPoint) {
++	t.logMu.Lock()
++	defer t.logMu.Unlock()
++	if time.Since(t.lastLogAt) < 10*time.Second {
++		t.suppressed++
++		return
++	}
++	log.Warn("Refused reorg below the safe block (OysBio reorg guard)",
++		"safe", safe.Number, "safehash", safe.Hash(),
++		"head", current.Number, "headhash", current.Hash(),
++		"fork", extern.Number, "forkhash", extern.Hash(), "forkpoint", join.number,
++		"alsorefused", t.suppressed)
++	t.lastLogAt, t.suppressed = time.Now(), 0
++}
+diff --git a/eth/downloader/downloader.go b/eth/downloader/downloader.go
+index 6e7c5dcf0..0aca82b63 100644
+--- a/eth/downloader/downloader.go
++++ b/eth/downloader/downloader.go
+@@ -1179,6 +1179,14 @@ func (d *Downloader) fetchHeaders(p *peerConnection, from uint64, head uint64) e
+ 				if head < ancestor {
+ 					head = ancestor
+ 				}
++				// OysBio Chain: headers this sync already scheduled count as reached.
++				// A chain the reorg guard refuses (core/oysbio_safe.go) never moves
++				// our head, so without this the last headers would be delayed forever,
++				// the sync would never end, and a restarted validator would never
++				// start sealing (the miner waits for the first sync to finish).
++				if from > 0 && head < from-1 {
++					head = from - 1
++				}
+ 				// If the head is way older than this batch, delay the last few headers
+ 				if head+uint64(reorgProtThreshold) < headers[n-1].Number.Uint64() {
+ 					delay := reorgProtHeaderDelay

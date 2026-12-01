@@ -1,0 +1,6 @@
+# OysBio release public key (OpenSSH allowed_signers). build-release.ps1 uses it to verify the signature
+# <package>.SHA256SUMS.sig of every package, and partners use it to check a downloaded package.
+# It holds ONE line with the Company's release key, which is created on an offline machine (see release/README.md):
+#   release@oysbio ssh-ed25519 AAAA...
+# The same line is also published on the website, so partners do not depend on the download server alone.
+# No signed package has been published yet: this file is still empty.

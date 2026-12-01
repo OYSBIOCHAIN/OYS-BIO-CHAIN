@@ -1,0 +1,29 @@
+# systemd unit for an OysBio Chain node on __NAME__ (__NETWORK__).
+#   sudo cp linux/oysbio-node-__NETWORK__.service /etc/systemd/system/
+#   (adjust User and the paths if the package is not in /opt/oysbio-node-__NETWORK__)
+#   sudo systemctl daemon-reload && sudo systemctl enable --now oysbio-node-__NETWORK__
+#   journalctl -u oysbio-node-__NETWORK__ -f
+[Unit]
+Description=OysBio Chain node (__NETWORK__)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=oysbio
+Group=oysbio
+WorkingDirectory=/opt/oysbio-node-__NETWORK__
+Environment=OYSBIO_ENV=/opt/oysbio-node-__NETWORK__/node.env
+ExecStart=/opt/oysbio-node-__NETWORK__/oysbio-node.sh start
+Restart=always
+RestartSec=5
+# SIGINT = clean shutdown (state is flushed to disk first)
+KillSignal=SIGINT
+TimeoutStopSec=180
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

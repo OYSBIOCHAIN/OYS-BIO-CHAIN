@@ -1,0 +1,9 @@
+# Text files are stored with LF. The go-ethereum patches and shell scripts must also be checked out with LF on
+# Windows, or they no longer apply byte for byte or run.
+* text=auto
+*.patch text eol=lf
+*.sh text eol=lf
+*.service text eol=lf
+*.pdf binary
+*.png binary
+*.ico binary

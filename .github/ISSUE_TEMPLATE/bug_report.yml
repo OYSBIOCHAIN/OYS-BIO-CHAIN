@@ -1,0 +1,51 @@
+name: Bug report
+description: Something does not work as documented (not a security issue)
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security issues must not be reported here.** Use the Security tab, "Report a vulnerability".
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Node (patches, release package)
+        - Contracts
+        - SDK
+        - OysBio Wallet
+        - Foundry template
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: network
+    attributes:
+      label: Network
+      options:
+        - Testnet (69798)
+        - Mainnet (69797)
+        - Local chain
+        - Not network related
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include block numbers, transaction hashes or addresses where they apply.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Node binary sha256 or version, wallet version, SDK version, or commit of this repository

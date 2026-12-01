@@ -1,0 +1,210 @@
+# Changelog
+
+Notable changes to OysBio Chain: the node, the network rules and the components in this repository. Dates are UTC+7
+(WIB). The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## Node and network rules
+
+### 1.0.3 + OysBio EVM extension — 2026-11-28 (current)
+
+- Added PUSH0 (EIP-3855), MCOPY (EIP-5656), TLOAD and TSTORE (EIP-1153) to the London rules, using the unchanged
+  go-ethereum implementations (`patches/evm-ext/`).
+- Activated on the Testnet at block 147,100 (00:32) and on the Mainnet at block 57,000 (13:47:53). Every block before
+  those is unchanged.
+- Not included: blob opcodes, the Cancun change to SELFDESTRUCT (EIP-6780), the initcode size limit (EIP-3860).
+- Consensus, sealing, Safe finality and networking code are byte-identical to 1.0.3.
+- Linux amd64 binary sha256 `f99e9ac8f3bf8408c27d59d3e70bf5cff06b62dd1015c3ebfe0f022980f17eaa`, reproducible from
+  this repository (checked by CI).
+
+### Mainnet validator set — 2026-11-28
+
+- A third validator joined the Mainnet at block 57,885. A block is safe once all three validators have sealed on top
+  of it, in two rounds.
+
+### 1.0.3 — 2026-11-22
+
+- A block is safe once a BFT quorum of validators (3 of 4) has sealed on top of it, in two rounds.
+- Validators lock on the blocks they confirm and never seal on, or move to, a chain without them.
+- Reproducible build: the same binary from upstream go-ethereum plus the published patches on Windows and Linux.
+
+### 1.0.2 — 2026-11-21
+
+- Reorg guard: nodes refuse any chain switch that would undo a safe block (closes a back-dated fork by a single
+  validator).
+- Standard JSON-RPC `safe` block tag.
+
+### 1.0.1 — 2026-11-20
+
+- Security fixes from go-ethereum releases after v1.13.15 backported, including the remote crash CVE-2026-22862.
+- Peer-to-peer responses screened before decoding; the unused snap protocol disabled.
+- Built with Go 1.27.4 and updated dependencies.
+
+### 1.0.0 — 2026-11-20 (withdrawn)
+
+- First OysBio node: go-ethereum v1.13.15 with the Clique fallback rule (a validator may seal after 3 + 6 seconds when
+  the others are silent). Withdrawn the same day and replaced by 1.0.1.
+
+### Mainnet genesis — 2026-11-26
+
+- Official Mainnet genesis (chain ID 69797): 100,000,000 OYS created in genesis, all of it held by vesting contracts
+  and Safe multisig wallets (3 of 4 signatures); treasury and ecosystem funds move only through a 48-hour timelock;
+  no block reward.
+
+## OysBio DeFi
+
+### Mainnet and Testnet — 2026-11-29
+
+- A token exchange and an NFT market on [app.oys.bio](https://app.oys.bio): Trade, Swap, Liquidity and Market. On the
+  Mainnet the Bridge page reports status only; no Mainnet bridge is open.
+- The exchange is Uniswap V2 (core 1.0.1, periphery 1.1.0-beta.0) with three recorded edits: the pool token is
+  "OysBio DeFi LP" (OYS-LP), the wrapped coin is WOYS, and the router carries the init code hash of the edited pair
+  (`contracts/vendor/uniswap-v2/`). The swap fee is 0.30%, of which 0.05% goes to the Treasury.
+- `OysBioNFTMarket` 1.2.0: fixed-price ERC-721 sales for the native coin. The NFT stays with the seller until it is
+  sold, a sale completes only if the buyer owns the NFT afterwards, and only an approval of that single NFT counts.
+  Fee 2% (at most 5%), creator royalty (ERC-2981) up to 10%.
+- On the Mainnet every admin and fee role is the 48-hour Treasury timelock; the deployer keeps no role. Addresses
+  are in `chain/<network>/contracts.json` (`swap`, `market`) and on [oys.bio/contracts](https://oys.bio/contracts).
+- Internal security review revision 8.0: 17 problems found and fixed before the Mainnet deployment. Not an
+  independent audit.
+
+## Bridge
+
+### Testnet bridge and smart routing — 2026-11-29
+
+- A bridge between the OysBio Testnet and Sepolia (the Ethereum test network) on the official Hyperlane 12.3.0
+  contracts: Sepolia test ETH is locked on Sepolia and the same amount is issued on the Testnet as sepETH; sending it
+  back burns it and releases the ETH. One OysBio validator per chain signs and an OysBio relayer delivers, so this
+  bridge is custodial in effect and carries test funds only. Addresses are in `chain/testnet/contracts.json` (`bridge`).
+- Smart routing on [app.oys.bio/testnet/bridge](https://app.oys.bio/testnet/bridge): value moves into or out of any
+  OysBio DeFi token, and every pool path is priced. Going out, `OysBioSwapBridge` (`contracts/src/OysBioSwapBridge.sol`)
+  swaps into sepETH and bridges it in one transaction; it has no owner, no upgrade path and no fee, and keeps nothing
+  between transfers. Coming in, the sepETH is swapped once it has arrived.
+- The Mainnet bridge is not open: it needs validators run by independent operators, an independent audit and a legal
+  review first.
+- Internal security review revision 8.3: 173 findings in total, none critical. Not an independent audit.
+
+### Private payments and OysBio Intents (Testnet) — 2026-11-29
+
+- OysBio Intents, after the design of NEAR Intents and its 1Click API: `OysBioIntents`
+  (`contracts/src/intents/OysBioIntents.sol`) is a settlement ledger where signed payloads (EIP-712, or ERC-1271 for
+  contracts) move balances only when, token by token, what is given equals what is taken; `OysBioIntentDeposits`
+  (`contracts/src/intents/OysBioIntentDeposits.sol`) makes a one-time deposit address from the terms of a quote. A
+  deposit address can only swap at or above the quoted minimum and deliver as the terms say (paid out, bridged to
+  Sepolia, or deposited into the privacy pool), or send everything to the refund address after the deadline. Neither
+  contract has an owner. Addresses are in `chain/testnet/contracts.json` (`intents`).
+- The Private page on [app.oys.bio/testnet/private](https://app.oys.bio/testnet/private): one private balance in the
+  privacy pool, sent, swapped into another token or bridged to Sepolia through the relayer, and topped up with any
+  listed token or with ETH from Sepolia. The page recomputes every deposit address from its quote before it sends
+  anything. The solver is run by OysBio from its own inventory.
+- Testnet only, with test funds. Internal security review revision 8.6; not an independent audit.
+
+### Solver hardening and second audit pass — 2026-11-30
+
+- The solver of the Testnet private payments no longer reserves inventory for quotes nobody has paid, takes no trade
+  below a smallest value (it pays the gas of every settlement and refund), limits the quotes that wait for a deposit,
+  refuses malformed requests with a clear answer, and checks that a refund address or recipient can receive the coin
+  before it quotes. The Testnet bridge and the solver now export metrics, with alerts.
+- A second full pass of the internal security review (revision 8.7) repeated every test suite and the checks of both
+  networks. The validator registry (`chain/mainnet/validators.json`) now carries the date the third validator joined.
+- A third pass the same day (revision 8.8): the solver checks every refund address and refunds a coin sent to a
+  deposit address by mistake, and the Private and Privacy pages check the contract addresses the explorer names against
+  addresses built into the page.
+
+### Bridge between other chains and the fourth audit pass — 2026-11-30 and 2026-12-01
+
+- The Testnet private payments run in router mode since 30 November: each deposit address swaps through the OysBio
+  DeFi pools itself (`contracts/src/intents/OysBioRouterDeposits.sol`), so nobody holds an inventory.
+- [app.oys.bio/bridge](https://app.oys.bio/bridge) bridges between other chains on the Mainnet. The Bridge tab asks
+  Relay, Across, deBridge and NEAR Intents at once and shows what arrives, the cost and the time; the Private bridge
+  tab uses the confidential swaps of NEAR Intents. Before the wallet signs, the page checks each answer against the
+  router contracts built into it, the asset, the amount, the value and the addresses. OysBio holds no funds of the
+  users; its fee is 2%.
+- A fourth pass of the internal security review (revision 8.9): Across answers are decoded and checked in full on the
+  usual paths, a route without a price is never marked best, and the Bridge page offers to pay a deposit only while
+  nothing has arrived and keeps the deposit address in view.
+
+### Mainnet audit pass — 2026-12-01
+
+- A sixth pass of the internal security review (revision 9.1) focused on the Mainnet: every contract read back from
+  the chain, consensus over the last 3,000 blocks, the public RPC (replay protection, limits) and both servers.
+- The twelve Safes written into block 0 are verified on the explorer (SafeProxy 1.4.1).
+- New contract `OysBioGrantVesting`: equal monthly parts like the genesis vesting, revocable once by the grantor (what
+  is due stays with the beneficiary), with tests, fuzzing and mutation tests. Not deployed yet.
+
+### NFT and DEX sites and the fifth audit pass — 2026-12-01
+
+- The NFT market has its own site, [nft.oys.bio](https://nft.oys.bio) (the Testnet under `/testnet`): collections with
+  rankings, traits and rarity, item pages with a checkout that shows where the money goes, accounts and activity.
+- The exchange moved to [dex.oys.bio](https://dex.oys.bio): Trade, Swap, Bridge and Liquidity, open before a wallet is
+  connected. Old addresses on app.oys.bio and the explorer redirect there.
+- A fifth pass of the internal security review (revision 9.0): the Bridge page no longer logs a script error, the
+  market API refuses query values named like built-in object keys, the token page reads an ERC-20 without transfers
+  from the chain, and a dry run of `linux/setup-proxy.sh` no longer prints the metrics token.
+
+## OysBio Wallet
+
+### 0.6.1 — 2026-12-01
+
+- Only a connected site can switch the network of the wallet; other sites get the standard answer 4100.
+- A network you add cannot take the name of a built-in network.
+- Bridge: an amount being typed is kept while balances load, the form is cleared after a transfer is sent, and Across
+  answers are decoded and checked in full on the usual paths before the wallet signs.
+
+### 0.6.0 — 2026-11-30
+
+- Bridge between chains inside the wallet: Relay, Across, deBridge and NEAR Intents are asked at once and shown with
+  what arrives, the cost and the time. Before signing, the wallet checks the answer of the router: the contract built
+  into the wallet, the asset, the amount, the addresses and the value. A token is approved for exactly the amount.
+- Private: the confidential swap of NEAR Intents, with the quote checked against the signature of NEAR Intents.
+
+### 0.5.0 — 2026-11-30
+
+- Ethereum, Base, Arbitrum One, OP Mainnet, BNB Smart Chain and Robinhood Chain built in; add any EVM network and
+  change the RPC of any network (HTTPS, or HTTP to a node on your own computer only).
+
+### 0.4.1 and 0.4.2 — 2026-11-30
+
+- A Bridge screen with the status of the private bridge, opened in the OysBio app.
+
+### 0.4.0 — 2026-11-29
+
+- Swap through OysBio DeFi on both networks, and wrap or unwrap OYS (WOYS). The quote comes from the router on
+  chain; the router, factory and WOYS addresses are built into the wallet, and an explorer naming other contracts is
+  refused.
+- A token is approved for exactly the amount of the swap. A swap that would move the price by more than 15% is not
+  sent.
+
+### 0.3.4 — 2026-11-28
+
+- Several wallets: create another wallet (a new recovery phrase) or import one; each wallet has its own accounts, and
+  one password opens all of them. Settings show every recovery phrase.
+- Import a private key from an Ethereum keystore file (JSON, version 3: scrypt or pbkdf2), with the file's own
+  password. The file and its password are not stored.
+- The full OYS BIO CHAIN logo in the header and on the welcome and unlock screens; accounts grouped by wallet; the
+  buttons at the bottom of a screen stay in view on long screens.
+
+### 0.3.3 — 2026-11-28
+
+- OYS BIO CHAIN logo, icons and coin picture.
+- Send screen: 25%, 50%, 75% and Max fill the amount from the balance; for OYS, Max keeps a reserve for the network fee.
+- ERC-1155 items: Max fills the number held.
+
+### 0.3.2 — 2026-11-27
+
+- Token pictures from the explorer.
+
+### 0.3.1 — 2026-11-25
+
+- QR code on Receive, ERC-1155 sends, NFT pictures stored outside the chain fetched through the explorer, a full list
+  of token permissions to revoke.
+
+## Contracts
+
+- 2026-11-30: `OysBioRouterDeposits` (the router mode of OysBio Intents) added, with tests on a local OysBio chain
+  (`test/router-deposits.test.mjs`) and Foundry fuzz tests (`foundry/test/RouterDeposits.t.sol`); built for the paris EVM.
+- 2026-11-29: OysBio Intents contracts added (see above), with tests on a local OysBio chain (`test/intents.test.mjs`)
+  and a Foundry invariant and fuzz suite (`foundry/test/Intents.t.sol`); built for the paris EVM with OpenZeppelin 5.4.0.
+- 2026-11-29: OysBio DeFi contracts added (see above), with Foundry tests, invariants and a mutation run for the NFT
+  market (`foundry/mutation-market.mjs`) and integration tests for the exchange (`test/swap.test.mjs`).
+- 2026-11-28: the Foundry suite and the integration tests run in CI on every change.
+- Deployed addresses and verification status are kept in `chain/<network>/contracts.json`.

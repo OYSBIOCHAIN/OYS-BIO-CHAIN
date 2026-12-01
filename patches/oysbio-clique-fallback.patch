@@ -1,0 +1,389 @@
+diff --git a/consensus/clique/clique.go b/consensus/clique/clique.go
+index c693189..b36199a 100644
+--- a/consensus/clique/clique.go
++++ b/consensus/clique/clique.go
+@@ -378,7 +378,7 @@ func (c *Clique) verifyCascadingFields(chain consensus.ChainHeaderReader, header
+ 		}
+ 	}
+ 	// All basic checks passed, verify the seal and return
+-	return c.verifySeal(snap, header, parents)
++	return c.verifySeal(snap, header, parent)
+ }
+ 
+ // snapshot retrieves the authorization snapshot at a given point in time.
+@@ -471,11 +471,22 @@ func (c *Clique) VerifyUncles(chain consensus.ChainReader, block *types.Block) e
+ 	return nil
+ }
+ 
++// fallbackAllowed reports whether a signer that signed recently may still seal
++// header, because no block arrived for FallbackDelay seconds past the normal
++// block time (OysBio Chain). The rule only depends on the two timestamps, so
++// every node reaches the same verdict. Future timestamps are already rejected
++// by verifyHeader, so a signer cannot claim the fallback early.
++func (c *Clique) fallbackAllowed(parent, header *types.Header) bool {
++	if c.config.FallbackDelay == 0 || parent == nil {
++		return false
++	}
++	return header.Time >= parent.Time+c.config.Period+c.config.FallbackDelay
++}
++
+ // verifySeal checks whether the signature contained in the header satisfies the
+-// consensus protocol requirements. The method accepts an optional list of parent
+-// headers that aren't yet part of the local blockchain to generate the snapshots
+-// from.
+-func (c *Clique) verifySeal(snap *Snapshot, header *types.Header, parents []*types.Header) error {
++// consensus protocol requirements. parent is the header's parent, already
++// checked by verifyCascadingFields.
++func (c *Clique) verifySeal(snap *Snapshot, header *types.Header, parent *types.Header) error {
+ 	// Verifying the genesis block is not supported
+ 	number := header.Number.Uint64()
+ 	if number == 0 {
+@@ -492,7 +503,8 @@ func (c *Clique) verifySeal(snap *Snapshot, header *types.Header, parents []*typ
+ 	for seen, recent := range snap.Recents {
+ 		if recent == signer {
+ 			// Signer is among recents, only fail if the current block doesn't shift it out
+-			if limit := uint64(len(snap.Signers)/2 + 1); seen > number-limit {
++			// and the other signers did not leave the slot empty for FallbackDelay seconds.
++			if limit := uint64(len(snap.Signers)/2 + 1); seen > number-limit && !c.fallbackAllowed(parent, header) {
+ 				return errRecentlySigned
+ 			}
+ 		}
+@@ -572,6 +584,12 @@ func (c *Clique) Prepare(chain consensus.ChainHeaderReader, header *types.Header
+ 		return consensus.ErrUnknownAncestor
+ 	}
+ 	header.Time = parent.Time + c.config.Period
++	// OysBio: a signer that signed recently may only seal once the fallback
++	// delay has passed, so its block is timestamped no earlier than that. While
++	// the other signers are online their blocks arrive first and replace this one.
++	if c.config.FallbackDelay > 0 && snap.signedRecently(signer, number) {
++		header.Time = parent.Time + c.config.Period + c.config.FallbackDelay
++	}
+ 	if header.Time < uint64(time.Now().Unix()) {
+ 		header.Time = uint64(time.Now().Unix())
+ 	}
+@@ -637,14 +655,10 @@ func (c *Clique) Seal(chain consensus.ChainHeaderReader, block *types.Block, res
+ 	if _, authorized := snap.Signers[signer]; !authorized {
+ 		return errUnauthorizedSigner
+ 	}
+-	// If we're amongst the recent signers, wait for the next block
+-	for seen, recent := range snap.Recents {
+-		if recent == signer {
+-			// Signer is among recents, only wait if the current block doesn't shift it out
+-			if limit := uint64(len(snap.Signers)/2 + 1); number < limit || seen > number-limit {
+-				return errors.New("signed recently, must wait for others")
+-			}
+-		}
++	// If we're amongst the recent signers, wait for the next block (unless the
++	// OysBio fallback delay has passed without anyone else sealing).
++	if snap.signedRecently(signer, number) && !c.fallbackAllowed(chain.GetHeader(header.ParentHash, number-1), header) {
++		return errors.New("signed recently, must wait for others")
+ 	}
+ 	// Sweet, the protocol permits us to sign the block, wait for our time
+ 	delay := time.Unix(int64(header.Time), 0).Sub(time.Now()) // nolint: gosimple
+diff --git a/consensus/clique/fallback_test.go b/consensus/clique/fallback_test.go
+new file mode 100644
+index 0000000..7c3c8e0
+--- /dev/null
++++ b/consensus/clique/fallback_test.go
+@@ -0,0 +1,224 @@
++// OysBio Chain: tests for the Clique fallback rule (CliqueConfig.FallbackDelay).
++
++package clique
++
++import (
++	"bytes"
++	"math/big"
++	"testing"
++
++	"github.com/ethereum/go-ethereum/common"
++	"github.com/ethereum/go-ethereum/core"
++	"github.com/ethereum/go-ethereum/core/rawdb"
++	"github.com/ethereum/go-ethereum/core/types"
++	"github.com/ethereum/go-ethereum/core/vm"
++	"github.com/ethereum/go-ethereum/params"
++)
++
++// fallbackBlock is one block in a test chain: who signs it and how many
++// seconds after its parent it is timestamped.
++type fallbackBlock struct {
++	signer string
++	gap    uint64
++}
++
++type fallbackTest struct {
++	name     string
++	delay    uint64 // FallbackDelay; Period is always 3
++	signers  []string
++	blocks   []fallbackBlock
++	failAt   int // index of the first block that must be rejected, -1 = none
++	failWith error
++	recents  int // expected number of entries in the final snapshot's Recents (-1 = skip)
++}
++
++func TestCliqueFallback(t *testing.T) {
++	ABC := []string{"A", "B", "C"}
++	tests := []fallbackTest{
++		{
++			name: "standard clique: recent signer is rejected even after a long gap",
++			delay: 0, signers: ABC,
++			blocks: []fallbackBlock{{"A", 3}, {"A", 60}},
++			failAt: 1, failWith: errRecentlySigned, recents: -1,
++		}, {
++			name: "fallback: recent signer is rejected before the delay",
++			delay: 6, signers: ABC,
++			blocks: []fallbackBlock{{"A", 3}, {"A", 3}},
++			failAt: 1, failWith: errRecentlySigned, recents: -1,
++		}, {
++			name: "fallback: one second before the boundary is rejected",
++			delay: 6, signers: ABC,
++			blocks: []fallbackBlock{{"A", 3}, {"A", 8}},
++			failAt: 1, failWith: errRecentlySigned, recents: -1,
++		}, {
++			name: "fallback: a lone signer keeps the chain alive at period+delay",
++			delay: 6, signers: ABC,
++			blocks: []fallbackBlock{{"A", 3}, {"A", 9}, {"A", 9}, {"A", 9}, {"A", 12}, {"A", 9}},
++			failAt: -1, recents: 1,
++		}, {
++			name: "fallback: after a fallback block the normal rule applies again",
++			delay: 6, signers: ABC,
++			blocks: []fallbackBlock{{"A", 3}, {"A", 9}, {"A", 3}},
++			failAt: 2, failWith: errRecentlySigned, recents: -1,
++		}, {
++			name: "fallback: two signers alternate at the normal period",
++			delay: 6, signers: ABC,
++			blocks: []fallbackBlock{{"A", 3}, {"B", 3}, {"A", 3}, {"B", 3}, {"A", 3}, {"B", 3}},
++			failAt: -1, recents: 2,
++		}, {
++			name: "fallback: mixed normal and fallback blocks, then all three again",
++			delay: 6, signers: ABC,
++			blocks: []fallbackBlock{
++				{"A", 3}, {"B", 3}, {"C", 3}, // all online
++				{"C", 9}, {"C", 9}, // only C online
++				{"A", 3}, {"B", 3}, {"C", 3}, {"A", 3}, // all back
++			},
++			failAt: -1, recents: 2,
++		}, {
++			name: "fallback: unauthorized signer is still rejected",
++			delay: 6, signers: ABC,
++			blocks: []fallbackBlock{{"A", 3}, {"X", 60}},
++			failAt: 1, failWith: errUnauthorizedSigner, recents: -1,
++		}, {
++			name: "fallback: five signers, one online",
++			delay: 6, signers: []string{"A", "B", "C", "D", "E"},
++			blocks: []fallbackBlock{{"A", 3}, {"B", 3}, {"B", 9}, {"B", 9}, {"A", 3}, {"B", 9}},
++			failAt: -1, recents: 2,
++		}, {
++			name: "fallback: five signers, two online still need the fallback every third block",
++			delay: 6, signers: []string{"A", "B", "C", "D", "E"},
++			blocks: []fallbackBlock{{"A", 3}, {"B", 3}, {"B", 9}, {"A", 3}, {"B", 3}},
++			failAt: 4, failWith: errRecentlySigned, recents: -1,
++		}, {
++			name: "fallback: five signers, recent signer blocked inside the window",
++			delay: 6, signers: []string{"A", "B", "C", "D", "E"},
++			blocks: []fallbackBlock{{"A", 3}, {"B", 3}, {"A", 3}},
++			failAt: 2, failWith: errRecentlySigned, recents: -1,
++		},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) { tt.run(t) })
++	}
++}
++
++func (tt *fallbackTest) run(t *testing.T) {
++	accounts := newTesterAccountPool()
++	signers := make([]common.Address, len(tt.signers))
++	for i, s := range tt.signers {
++		signers[i] = accounts.address(s)
++	}
++	for i := 0; i < len(signers); i++ {
++		for j := i + 1; j < len(signers); j++ {
++			if bytes.Compare(signers[i][:], signers[j][:]) > 0 {
++				signers[i], signers[j] = signers[j], signers[i]
++			}
++		}
++	}
++	genesis := &core.Genesis{
++		ExtraData: make([]byte, extraVanity+common.AddressLength*len(signers)+extraSeal),
++		BaseFee:   big.NewInt(params.InitialBaseFee),
++	}
++	for i, s := range signers {
++		copy(genesis.ExtraData[extraVanity+i*common.AddressLength:], s[:])
++	}
++	config := *params.TestChainConfig
++	config.Clique = &params.CliqueConfig{Period: 3, Epoch: 30000, FallbackDelay: tt.delay}
++	genesis.Config = &config
++
++	engine := New(config.Clique, rawdb.NewMemoryDatabase())
++	engine.fakeDiff = true
++
++	// GenerateChain spaces blocks 10s apart; shift each one to the wanted gap.
++	_, blocks, _ := core.GenerateChainWithGenesis(genesis, engine, len(tt.blocks), func(i int, gen *core.BlockGen) {
++		gen.OffsetTime(int64(tt.blocks[i].gap) - 10)
++	})
++	for i, block := range blocks {
++		header := block.Header()
++		if i > 0 {
++			header.ParentHash = blocks[i-1].Hash()
++		}
++		header.Extra = make([]byte, extraVanity+extraSeal)
++		header.Difficulty = diffInTurn
++		accounts.sign(header, tt.blocks[i].signer)
++		blocks[i] = block.WithSeal(header)
++	}
++	// Sanity check: the timestamps are what the test describes.
++	for i := 1; i < len(blocks); i++ {
++		if gap := blocks[i].Time() - blocks[i-1].Time(); gap != tt.blocks[i].gap {
++			t.Fatalf("block %d: gap %d, want %d", i, gap, tt.blocks[i].gap)
++		}
++	}
++
++	chain, err := core.NewBlockChain(rawdb.NewMemoryDatabase(), nil, genesis, nil, engine, vm.Config{}, nil, nil)
++	if err != nil {
++		t.Fatalf("failed to create test chain: %v", err)
++	}
++	defer chain.Stop()
++
++	// Import one block at a time so a failure points at the exact block.
++	for i, block := range blocks {
++		_, err := chain.InsertChain([]*types.Block{block})
++		if i == tt.failAt {
++			if err != tt.failWith {
++				t.Fatalf("block %d: have error %v, want %v", i, err, tt.failWith)
++			}
++			return
++		}
++		if err != nil {
++			t.Fatalf("block %d (%s, gap %ds): unexpected error %v", i, tt.blocks[i].signer, tt.blocks[i].gap, err)
++		}
++	}
++	if tt.failAt >= 0 {
++		t.Fatalf("block %d was accepted, want %v", tt.failAt, tt.failWith)
++	}
++
++	// The whole chain must also verify in one batch, and a snapshot rebuilt from
++	// scratch (fresh engine, no cache) must agree with the incremental one.
++	chain2, err := core.NewBlockChain(rawdb.NewMemoryDatabase(), nil, genesis, nil, New(config.Clique, rawdb.NewMemoryDatabase()), vm.Config{}, nil, nil)
++	if err != nil {
++		t.Fatalf("failed to create second chain: %v", err)
++	}
++	defer chain2.Stop()
++	chain2.Engine().(*Clique).fakeDiff = true
++	if k, err := chain2.InsertChain(blocks); err != nil {
++		t.Fatalf("batch import failed at block %d: %v", k, err)
++	}
++	head := blocks[len(blocks)-1]
++	fresh := New(config.Clique, rawdb.NewMemoryDatabase())
++	snap, err := fresh.snapshot(chain2, head.NumberU64(), head.Hash(), nil)
++	if err != nil {
++		t.Fatalf("failed to rebuild snapshot: %v", err)
++	}
++	if len(snap.Signers) != len(signers) {
++		t.Fatalf("signers changed: have %d, want %d", len(snap.Signers), len(signers))
++	}
++	if tt.recents >= 0 && len(snap.Recents) != tt.recents {
++		t.Fatalf("recents: have %d entries %v, want %d", len(snap.Recents), snap.Recents, tt.recents)
++	}
++	// Each signer appears at most once in Recents.
++	seen := map[common.Address]bool{}
++	for _, s := range snap.Recents {
++		if seen[s] {
++			t.Fatalf("signer %x appears twice in recents %v", s, snap.Recents)
++		}
++		seen[s] = true
++	}
++}
++
++// The sealing side: signedRecently mirrors the original Seal condition.
++func TestSignedRecently(t *testing.T) {
++	a, b := common.Address{1}, common.Address{2}
++	snap := &Snapshot{
++		Signers: map[common.Address]struct{}{a: {}, b: {}, {3}: {}},
++		Recents: map[uint64]common.Address{10: a},
++	}
++	if !snap.signedRecently(a, 11) {
++		t.Fatal("a signed block 10, must be blocked for block 11 (3 signers)")
++	}
++	if snap.signedRecently(a, 12) {
++		t.Fatal("a must be free again at block 12 (3 signers)")
++	}
++	if snap.signedRecently(b, 11) {
++		t.Fatal("b did not sign recently")
++	}
++}
+diff --git a/consensus/clique/snapshot.go b/consensus/clique/snapshot.go
+index a971151..9348678 100644
+--- a/consensus/clique/snapshot.go
++++ b/consensus/clique/snapshot.go
+@@ -218,9 +218,17 @@ func (s *Snapshot) apply(headers []*types.Header) (*Snapshot, error) {
+ 		if _, ok := snap.Signers[signer]; !ok {
+ 			return nil, errUnauthorizedSigner
+ 		}
+-		for _, recent := range snap.Recents {
++		for seen, recent := range snap.Recents {
+ 			if recent == signer {
+-				return nil, errRecentlySigned
++				// OysBio fallback: a recent signer may sign again once the fallback
++				// delay has passed. That timestamp rule is enforced by verifySeal
++				// for every header before it reaches a snapshot; here the old entry
++				// is just replaced so each signer appears at most once.
++				if s.config.FallbackDelay == 0 {
++					return nil, errRecentlySigned
++				}
++				delete(snap.Recents, seen)
++				break
+ 			}
+ 		}
+ 		snap.Recents[number] = signer
+@@ -320,3 +328,17 @@ func (s *Snapshot) inturn(number uint64, signer common.Address) bool {
+ 	}
+ 	return (number % uint64(len(signers))) == uint64(offset)
+ }
++
++// signedRecently reports whether signer is still blocked by the rule that a
++// signer may seal only one block in any len(signers)/2+1 consecutive blocks,
++// when sealing block number on top of this snapshot.
++func (s *Snapshot) signedRecently(signer common.Address, number uint64) bool {
++	limit := uint64(len(s.Signers)/2 + 1)
++	for seen, recent := range s.Recents {
++		// Same test as the original Seal: number < limit also blocks early blocks.
++		if recent == signer && (number < limit || seen > number-limit) {
++			return true
++		}
++	}
++	return false
++}
+diff --git a/params/config.go b/params/config.go
+index 21ede45..7f87650 100644
+--- a/params/config.go
++++ b/params/config.go
+@@ -379,10 +379,20 @@ func (c *EthashConfig) String() string {
+ type CliqueConfig struct {
+ 	Period uint64 `json:"period"` // Number of seconds between blocks to enforce
+ 	Epoch  uint64 `json:"epoch"`  // Epoch length to reset votes and checkpoint
++
++	// FallbackDelay (OysBio Chain) keeps the chain alive when fewer than
++	// len(signers)/2+1 signers are online. Normally a signer may sign only one
++	// block in any len(signers)/2+1 consecutive blocks. If no block arrives for
++	// FallbackDelay seconds past the normal block time (parent.Time + Period),
++	// a signer that signed recently may sign anyway. 0 keeps standard Clique.
++	FallbackDelay uint64 `json:"fallbackDelay,omitempty"`
+ }
+ 
+ // String implements the stringer interface, returning the consensus engine details.
+ func (c *CliqueConfig) String() string {
++	if c.FallbackDelay > 0 {
++		return fmt.Sprintf("clique (fallback after %ds)", c.FallbackDelay)
++	}
+ 	return "clique"
+ }
+ 
+@@ -408,6 +418,9 @@ func (c *ChainConfig) Description() string {
+ 	case c.Clique != nil:
+ 		if c.TerminalTotalDifficulty == nil {
+ 			banner += "Consensus: Clique (proof-of-authority)\n"
++			if c.Clique.FallbackDelay > 0 {
++				banner += fmt.Sprintf("  - Fallback signing after %ds without a block (OysBio)\n", c.Clique.FallbackDelay)
++			}
+ 		} else if !c.TerminalTotalDifficultyPassed {
+ 			banner += "Consensus: Beacon (proof-of-stake), merging from Clique (proof-of-authority)\n"
+ 		} else {

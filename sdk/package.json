@@ -1,0 +1,75 @@
+{
+  "name": "@oysbio/sdk",
+  "version": "0.2.0",
+  "description": "OysBio Chain SDK: chain definitions for viem, explorer API client, Safe finality, wallet helpers, faucet, contract verification, Multi-Send and multisig helpers",
+  "license": "MIT",
+  "author": "OysBio",
+  "homepage": "https://explorer.oys.bio/developers/sdk",
+  "keywords": [
+    "oysbio",
+    "oys",
+    "blockchain",
+    "evm",
+    "viem",
+    "sdk",
+    "explorer",
+    "safe",
+    "multisig"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./node": {
+      "types": "./node.d.ts",
+      "default": "./src/node.js"
+    },
+    "./multisend": {
+      "types": "./types/multisend.d.ts",
+      "default": "./src/core/multisend-core.js"
+    },
+    "./multisig": {
+      "types": "./types/multisig.d.ts",
+      "default": "./src/core/multisig-core.js"
+    },
+    "./governance": {
+      "types": "./types/governance.d.ts",
+      "default": "./src/core/governance-core.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "types": "./index.d.ts",
+  "bin": {
+    "oysbio": "bin/oysbio.mjs"
+  },
+  "files": [
+    "src",
+    "bin",
+    "types",
+    "index.d.ts",
+    "node.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "sync": "node scripts/sync-core.mjs",
+    "test": "node scripts/sync-core.mjs --check && node --test --test-concurrency=1 test/offline.test.mjs",
+    "test:live": "node --test --test-concurrency=1 test/live.test.mjs",
+    "test:local": "node --test --test-concurrency=1 test/sdk.test.mjs"
+  },
+  "peerDependencies": {
+    "viem": "^2.57.0"
+  },
+  "devDependencies": {
+    "viem": "2.57.16"
+  }
+}
