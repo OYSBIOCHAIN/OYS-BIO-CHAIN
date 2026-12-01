@@ -1,6 +1,6 @@
 {
   "name": "oysbio-wallet",
-  "version": "0.6.3",
+  "version": "0.7.0",
   "private": true,
   "description": "OysBio Wallet: browser extension wallet for OysBio Chain and other EVM networks",
   "license": "MIT",

@@ -213,3 +213,28 @@ test('network picker: every built-in network other than OysBio has its own logo,
     assert.ok(listed.includes(`'${n.key}'`), `${n.name} is not in the popup's LOGO list`);
   }
 });
+
+// 0.7.0: values in money. The list of coins and currencies and the money maths are the app's own files, and every
+// built-in network other than OysBio Chain is in that list with the same chain id.
+test('the price list and money maths are the app\'s own files (full project only)', (t) => {
+  const app = path.join(HERE, '..', '..', 'explorer', 'web', 'src', 'lib');
+  if (!fs.existsSync(app)) return t.skip('explorer not in this checkout');
+  for (const f of ['market-assets.json', 'portfolio-core.js']) {
+    const mine = fs.readFileSync(path.join(HERE, '..', 'src', 'core', f), 'utf8').replace(/\r/g, '');
+    assert.equal(mine, fs.readFileSync(path.join(app, f), 'utf8').replace(/\r/g, ''), f);
+  }
+});
+
+test('every built-in network other than OysBio Chain has its coin priced, with the same chain id', async () => {
+  const market = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'src', 'core', 'market-assets.json'), 'utf8'));
+  const { priceKeyOf, valueOf, money, fiatOf } = await import('../src/core/portfolio-core.js');
+  for (const n of Object.values(NETWORKS)) {
+    if (n.oysbio || n.testnet) continue;
+    const c = market.chains.find((x) => x.key === n.key);
+    assert.ok(c, `${n.key} in market-assets.json`);
+    assert.equal(c.chainId, n.id, `${n.key} chain id`);
+    assert.ok(market.coins[priceKeyOf(market, n.key, null)], `${n.key} coin price`);
+  }
+  const px = { fiat: { usd: 1, idr: 16000 }, assets: { eth: { usd: 2000, change24h: 1 } } };
+  assert.equal(money(valueOf(0.5, 'eth', px, 'idr').value, fiatOf(market, 'idr')), 'Rp 16,000,000');
+});

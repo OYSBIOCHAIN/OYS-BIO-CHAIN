@@ -1,4 +1,6 @@
 import qrcode from 'qrcode-generator';
+import MARKET from './core/market-assets.json';
+import { toAmount, priceKeyOf, valueOf, summarize, money, moneyChange, pct, fiatOf } from './core/portfolio-core.js';
 
 const app = document.getElementById('app');
 const approveMode = new URLSearchParams(location.search).has('approve');
@@ -124,6 +126,34 @@ let busy = false;
 let pf = null;
 let feed = null;
 let pfKey = '';
+let px = null; // market prices (GET /api/prices of the OysBio explorer), for the value of balances (0.7.0)
+
+// Money (0.7.0): the price of the coin and of a token on the network in use, from market-assets.json (the same list
+// as the app's Portfolio page). OYS on Mainnet and its wrapped token are priced once an OysBio DeFi pool gives OYS a
+// price; Testnet coins and unknown tokens have none.
+function priceKey(token) {
+  const n = st.network;
+  if (n.testnet) return null;
+  if (n.oysbio) return !token || (n.dex && same(token, n.dex.woys)) ? 'oys' : null;
+  return priceKeyOf(MARKET, n.key, token || null);
+}
+const fiatNow = () => fiatOf(MARKET, st.fiat);
+const moveTone = (x) => (x == null ? '' : x > 0 ? ' up' : x < 0 ? ' down' : '');
+// the value of a balance and its 24-hour move, as one small line under the amount ('' without a price)
+function valueLine(raw, decimals, token) {
+  const v = px ? valueOf(toAmount(raw, decimals), priceKey(token), px, st.fiat) : null;
+  if (!v) return '';
+  return `<span class="val">${esc(money(v.value, fiatNow()))}${v.change24h != null ? ` <span class="chg${moveTone(v.change24h)}">${esc(pct(v.change24h))}</span>` : ''}</span>`;
+}
+// the network's total in money under the coin balance on the home card, with its 24-hour move
+function fiatTotalHtml() {
+  if (!pf || !px || st.network.testnet) return '';
+  const rows = [{ amount: toAmount(pf.balance, 18), price: priceKey(null) }, ...pf.tokens.map((t) => ({ amount: toAmount(t.balance, t.decimals), price: priceKey(t.address) }))];
+  const s = summarize(rows, px, st.fiat);
+  const priced = rows.some((r) => r.amount > 0 && valueOf(r.amount, r.price, px, st.fiat));
+  if (!priced && rows.some((r) => r.amount > 0)) return '<div class="fiat muted-band">No market price yet</div>';
+  return `<div class="fiat" id="fiat"><span>${esc(money(s.total, fiatNow()))}</span>${s.change24h ? `<span class="chg${moveTone(s.change24h.value)}">${esc(moneyChange(s.change24h.value, fiatNow()))} (${esc(pct(s.change24h.pct))}) today</span>` : ''}</div>`;
+}
 
 // The OYS BIO CHAIN logo (horizontal, on-dark) heads every screen; screens without the network controls also name
 // the product. Welcome and unlock show the stacked logo instead (hero below).
@@ -224,10 +254,10 @@ const keyfileField = (tabView) => `<label class="file" for="kf"><input id="kf" t
 function tokensHtml() {
   if (!pf) return '<div class="skeleton"></div><div class="skeleton"></div>';
   // the coin of the network carries the network's own icon (as in the network picker)
-  const native = `<button class="item as-btn" data-act="send-asset" data-asset="" type="button">${st.network.oysbio ? '<img class="av coin" src="icons/coin.svg" alt="">' : netIcon(st.network)}<span class="grow"><span>${esc(st.network.symbol)}</span><span class="small muted">${esc(st.network.name)}</span></span><span class="amount">${esc(units(pf.balance))}</span></button>`;
+  const native = `<button class="item as-btn" data-act="send-asset" data-asset="" type="button">${st.network.oysbio ? '<img class="av coin" src="icons/coin.svg" alt="">' : netIcon(st.network)}<span class="grow"><span>${esc(st.network.symbol)}</span><span class="small muted">${esc(st.network.name)}</span></span><span class="amount">${esc(units(pf.balance))}${valueLine(pf.balance, 18, null)}</span></button>`;
   // A token's own picture (on-chain contractURI, as the explorer reports it) when it has one, else its letters.
-  const rows = pf.tokens.map((t) => `<button class="item as-btn" data-act="send-asset" data-asset="${esc(t.address)}" type="button">${t.logo ? `<img class="av coin" src="${esc(t.logo)}" alt="">` : avatar(t.symbol)}<span class="grow"><span>${esc(t.symbol)}</span><span class="small muted">${esc(t.name)}</span></span><span class="amount">${esc(units(t.balance, t.decimals))}</span></button>`).join('');
-  return `${native}${rows}<div class="list-foot">${pf.explorerOk ? '' : '<span class="small muted">The explorer is not reachable: showing saved tokens only. </span>'}<button class="link" data-act="go" data-view="addToken" type="button">+ Add a token</button></div>`;
+  const rows = pf.tokens.map((t) => `<button class="item as-btn" data-act="send-asset" data-asset="${esc(t.address)}" type="button">${t.logo ? `<img class="av coin" src="${esc(t.logo)}" alt="">` : avatar(t.symbol)}<span class="grow"><span>${esc(t.symbol)}</span><span class="small muted">${esc(t.name)}</span></span><span class="amount">${esc(units(t.balance, t.decimals))}${valueLine(t.balance, t.decimals, t.address)}</span></button>`).join('');
+  return `${native}${rows}<div class="list-foot">${pf.explorerOk ? '' : '<span class="small muted">The explorer is not reachable: showing saved tokens only. </span>'}<button class="link" data-act="go" data-view="addToken" type="button">+ Add a token</button>${px && !st.network.testnet ? `<span class="small muted src">Prices: ${esc(px.source || 'market')}${px.stale ? ', may be out of date' : ''}</span>` : ''}</div>`;
 }
 function nftsHtml() {
   if (!pf) return '<div class="skeleton tall"></div>';
@@ -372,6 +402,7 @@ const screens = {
       <div class="wallet-card"><div class="glass"><img class="rings" src="icons/rings-line.svg" alt="">
         <button class="acct" data-act="go" data-view="accounts" type="button">${avatar(a.address.slice(2, 5), 'tiny')}${(st.wallets || []).length > 1 && a.type === 'hd' ? `<span class="acct-wallet">${esc(walletName(a))}</span>` : ''}${esc(a.name)}${ic('down')}</button>
         <div class="balance"><span id="bal">${pf ? esc(units(pf.balance, 18, 4)) : '…'}</span><small>${esc(st.network.symbol)}</small></div>
+        <div id="fiat-slot">${fiatTotalHtml()}</div>
         <button class="addr" data-act="copy" data-text="${esc(a.address)}" type="button" title="Copy address">${esc(short(a.address))}${ic('copy')}</button>
         ${st.network.testnet ? '<div><span class="tag band">Testnet coins have no value</span></div>' : ''}
       </div></div>
@@ -684,6 +715,10 @@ const screens = {
       <div><label for="al">Lock automatically after</label><select id="al" class="field" data-change="autolock">${st.autoLockChoices.map((m) => `<option value="${m}"${m === st.autoLock ? ' selected' : ''}>${m < 60 ? m + (m === 1 ? ' minute' : ' minutes') : m / 60 + (m === 60 ? ' hour' : ' hours')}</option>`).join('')}</select></div>
       <p class="small muted" id="locktimer">The wallet also locks when the browser closes.</p>
     </div>
+    <div class="card field-group">
+      <div><label for="cur">Show values in</label><select id="cur" class="field" data-change="fiat">${MARKET.fiats.map((f) => `<option value="${esc(f.code)}"${f.code === st.fiat ? ' selected' : ''}>${esc(f.code.toUpperCase())} · ${esc(f.name)}</option>`).join('')}</select></div>
+      <p class="small muted">Market prices from ${esc(MARKET.source)}, through the OysBio explorer; only the list of coins is asked for, never your address.</p>
+    </div>
     <button class="card nav-row" data-act="go" data-view="approvals" type="button"><span class="fi">${ic('shield')}</span><span class="grow"><b>Token permissions</b><span class="small muted">See and revoke what contracts may spend</span></span>${ic('next')}</button>
     <button class="card nav-row" data-act="go" data-view="networks" type="button"><span class="fi">${ic('globe')}</span><span class="grow"><b>Networks</b><span class="small muted">Ethereum, Base, BNB Chain and more; add a network or change an RPC</span></span>${ic('next')}</button>
     <button class="card nav-row" data-act="go" data-view="accounts" type="button"><span class="fi">${ic('user')}</span><span class="grow"><b>Accounts</b><span class="small muted">Add an account or import a private key</span></span>${ic('next')}</button>
@@ -806,10 +841,14 @@ async function loadAssets(force) {
     if (l) l.innerHTML = listHtml();
     const b = document.getElementById('bal');
     if (b && pf) b.textContent = units(pf.balance, 18, 4);
+    const f = document.getElementById('fiat-slot');
+    if (f) f.innerHTML = fiatTotalHtml();
     const c = document.querySelector('[data-tab="nfts"]');
     if (c && pf && pf.nfts.length && !c.querySelector('.count')) c.insertAdjacentHTML('beforeend', ` <span class="count">${pf.nfts.length}</span>`);
   };
   call('portfolio').then((r) => { if (key === pfKey) { pf = r; paint(); } }).catch(() => {});
+  // prices are the same for every network and account; a failure only leaves the values out
+  if (!st.network.testnet) call('prices').then((r) => { px = r; paint(); }).catch(() => {});
   call('activityFeed').then((r) => { if (key === pfKey) { feed = r; paint(); } }).catch(() => { feed = { rows: null }; paint(); });
 }
 
@@ -1081,6 +1120,10 @@ app.addEventListener('change', async (e) => {
       paintNets();
       const t = document.getElementById('net-test');
       if (t) t.focus();
+    } else if (what === 'fiat') {
+      await call('setFiat', { code: e.target.value });
+      note = { kind: 'ok', text: `Values are now shown in ${fiatOf(MARKET, e.target.value).name}.` };
+      await render();
     } else if (what === 'autolock') {
       await call('setAutoLock', { minutes: Number(e.target.value) });
       note = { kind: 'ok', text: 'Lock time saved.' };

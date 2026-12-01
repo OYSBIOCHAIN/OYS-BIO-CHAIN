@@ -494,6 +494,21 @@ try {
     const picked = (await call('state')).network.key;
     const closed = !(await ui.ev(`!!document.getElementById('net-sheet')`));
     check('searching the picker narrows the list; choosing a network switches the wallet and closes the picker', found.length === 1 && found[0] === 'Arbitrum One' && picked === 'arbitrum' && closed, JSON.stringify({ found, picked, closed }));
+    // 0.7.0: values in money. Prices come from the OysBio explorer (CoinGecko behind it); the home card shows the
+    // network's total in the chosen currency, and the currency is a setting.
+    const px = await call('prices');
+    check('market prices are read from the OysBio explorer: the coins with a dollar price and the currency rates', px && px.assets && px.assets.eth && px.assets.eth.usd > 0 && px.fiat && px.fiat.usd === 1 && px.fiat.idr > 1000, JSON.stringify(px && px.assets && px.assets.eth));
+    let fiatText = '';
+    for (let i = 0; i < 30 && !fiatText; i++) { await sleep(500); fiatText = await ui.ev(`document.getElementById('fiat')?.innerText || ''`); }
+    check('the home card shows the network\'s total in US dollars by default', /^\$\d/.test(fiatText), fiatText);
+    check('an unknown currency is refused', /Unknown currency/.test((await call('setFiat', { code: 'xyz' })).error || ''));
+    await call('setFiat', { code: 'idr' });
+    await ui.ev('location.reload()'); await sleep(1500);
+    fiatText = '';
+    for (let i = 0; i < 30 && !/^Rp/.test(fiatText); i++) { await sleep(500); fiatText = await ui.ev(`document.getElementById('fiat')?.innerText || ''`); }
+    check('after choosing rupiah in the settings, values are shown in rupiah', /^Rp \d/.test(fiatText) && (await call('state')).fiat === 'idr', fiatText);
+    await ui.shot('16b-values-idr');
+    await call('setFiat', { code: 'usd' });
     await call('setNetwork', { key: 'bsc' });
     // a site adds a network the wallet does not know: shown to the user, the RPC is asked for its chain id
     await dapp.ev(`(window.__r = window.oysbio.request({ method: 'wallet_addEthereumChain', params: [{ chainId: '0x89', chainName: 'Polygon', rpcUrls: ['https://polygon-bor-rpc.publicnode.com'], nativeCurrency: { name: 'POL', symbol: 'POL', decimals: 18 }, blockExplorerUrls: ['https://polygonscan.com'] }] }).then((x) => ({ x }), (e) => ({ code: e.code, m: e.message })), 1)`);

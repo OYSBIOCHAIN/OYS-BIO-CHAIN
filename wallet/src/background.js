@@ -7,11 +7,14 @@ import { tokenInfo, portfolio, activity, erc20Transfer, nftTransfer, erc1155Tran
 import { dexInfo, quoteSwap, swapTxs, MAX_IMPACT } from './core/dex.js';
 import { privateInfo } from './core/private.js';
 import { bridgeInfo, bridgeRoutes, bridgePrepare, bridgeStatus, bridgeTrackUrl, BRIDGE_TERMINAL } from './core/bridge.js';
+import { api as mainnetApi } from './core/api.js';
+import MARKET from './core/market-assets.json';
 
 const L = chrome.storage.local;
 const S = chrome.storage.session;
 const AUTO_LOCK_DEFAULT = 15;
 const AUTO_LOCK_CHOICES = [1, 5, 15, 30, 60, 240];
+const priceCache = { at: 0, body: null };
 const MAX_PENDING_PER_SITE = 3;
 const MAX_ACTIVITY = 50;
 
@@ -27,11 +30,12 @@ const E = {
 };
 
 async function local() {
-  const d = await L.get(['box', 'network', 'selected', 'sites', 'activity', 'tokens', 'autoLock', 'approvals', 'customNetworks', 'rpcOverrides']);
+  const d = await L.get(['box', 'network', 'selected', 'sites', 'activity', 'tokens', 'autoLock', 'approvals', 'customNetworks', 'rpcOverrides', 'fiat']);
   const customNetworks = Array.isArray(d.customNetworks) ? d.customNetworks : [];
   const rpcOverrides = d.rpcOverrides && typeof d.rpcOverrides === 'object' ? d.rpcOverrides : {};
   return {
     autoLock: AUTO_LOCK_CHOICES.includes(d.autoLock) ? d.autoLock : AUTO_LOCK_DEFAULT, approvals: d.approvals || {}, tokens: d.tokens || {}, box: d.box || null,
+    fiat: MARKET.fiats.some((f) => f.code === d.fiat) ? d.fiat : 'usd',
     network: networkByKey(d.network, customNetworks, rpcOverrides) ? d.network : 'mainnet', selected: d.selected || 0, sites: d.sites || {}, activity: d.activity || [], customNetworks, rpcOverrides,
   };
 }
@@ -76,7 +80,7 @@ async function viewState() {
   const n = netOf(l);
   return {
     hasWallet: !!l.box, unlocked: !!s.vault, network: n, networks: allNetworks(l.customNetworks, l.rpcOverrides),
-    autoLock: l.autoLock, autoLockChoices: AUTO_LOCK_CHOICES, version: chrome.runtime.getManifest().version,
+    autoLock: l.autoLock, autoLockChoices: AUTO_LOCK_CHOICES, version: chrome.runtime.getManifest().version, fiat: l.fiat,
     locksAt: s.vault ? s.touched + l.autoLock * 60000 : null,
     accounts: s.vault ? publicAccounts(s.vault) : [], wallets: s.vault ? walletsOf(s.vault) : [], selected: s.vault ? Math.min(l.selected, s.vault.accounts.length - 1) : 0,
     sites: Object.keys(l.sites), activity: l.activity.filter((a) => a.network === l.network),
@@ -613,6 +617,27 @@ const uiActions = {
     if (!AUTO_LOCK_CHOICES.includes(Number(minutes))) throw new Error('Unknown lock time.');
     await L.set({ autoLock: Number(minutes) });
     return {};
+  },
+  // the currency balances are shown in (0.7.0): one of the list in market-assets.json
+  async setFiat({ code }) {
+    if (!MARKET.fiats.some((f) => f.code === code)) throw new Error('Unknown currency.');
+    await L.set({ fiat: code });
+    return {};
+  },
+  // market prices for the value of balances: GET /api/prices of the OysBio explorer (CoinGecko behind it, cached
+  // there). Only the list of coins is asked for, never an address. Kept a minute here; on failure the last answer.
+  async prices() {
+    const t = Date.now();
+    if (priceCache.body && t - priceCache.at < 60000) return priceCache.body;
+    try {
+      const p = await mainnetApi('/prices');
+      if (!p || typeof p !== 'object' || !p.assets || typeof p.assets !== 'object' || !p.fiat || typeof p.fiat !== 'object') throw new Error('bad answer');
+      priceCache.body = { source: String(p.source || ''), stale: !!p.stale, updatedAt: Number(p.updatedAt) || null, fiat: p.fiat, assets: p.assets };
+      priceCache.at = t;
+    } catch (e) {
+      if (!priceCache.body) throw new Error('Prices are not available right now.');
+    }
+    return priceCache.body;
   },
   async approvals() {
     const { address, l } = await current();

@@ -52,6 +52,15 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## OysBio DeFi
 
+### Portfolio and market prices — 2026-12-02
+
+- The Portfolio page of the app (app.oys.bio/portfolio): what an address holds on OysBio Chain, Ethereum, Base,
+  Arbitrum, OP Mainnet, BNB Chain and Robinhood Chain, valued at market prices in one of ten currencies, with how the
+  total moved in 24 hours and 7 days at today's balances.
+- `GET /api/prices` (coin prices from CoinGecko, cached a minute; only the list of coins is sent) and
+  `GET /api/portfolio?address=` (balances read live from each chain, Mainnet only, with limits per visitor and in
+  total). OYS has no market price until an OysBio DeFi pool pairs it with a stablecoin.
+
 ### Mainnet and Testnet — 2026-11-29
 
 - A token exchange and an NFT market on [app.oys.bio](https://app.oys.bio): Trade, Swap, Liquidity and Market. On the
@@ -152,6 +161,15 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
   from the chain, and a dry run of `linux/setup-proxy.sh` no longer prints the metrics token.
 
 ## OysBio Wallet
+
+### 0.7.0 — 2026-12-02
+
+- Values in money: each balance shows its value at the market price and its 24-hour move, and the card at the top
+  shows the total on the network in use with how much it moved today.
+- Settings › Show values in: US dollar, rupiah, euro, Singapore dollar, ringgit, yen, pound, Australian dollar, yuan
+  or won.
+- Prices come from CoinGecko through the OysBio explorer; only the list of coins is asked for, never an address.
+  Test coins have no value; OYS shows "No market price yet".
 
 ### 0.6.3 — 2026-12-01
 
