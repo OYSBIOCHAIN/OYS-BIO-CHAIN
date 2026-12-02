@@ -31,7 +31,8 @@
     "viem": "2.58.8"
   },
   "overrides": {
-    "tmp": "0.2.7"
+    "tmp": "0.2.7",
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@uniswap/v2-core": "^1.0.1",

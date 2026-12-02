@@ -132,6 +132,31 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
   usual paths, a route without a price is never marked best, and the Bridge page offers to pay a deposit only while
   nothing has arrived and keeps the deposit address in view.
 
+### Eighth audit pass — 2026-12-02
+
+- An eighth pass of the internal security review (revision 9.3) of everything live: both servers, the public sites and
+  RPC, the chain, the contracts, every test suite and the GitHub repositories.
+- `ws` 8.23.1 everywhere (GHSA-37g9-w4hg-h9qr, fixed in 8.23.0): the public RPC gateway's WebSocket server used 8.22.0,
+  which queues an automatic pong for every ping even when the client stops reading. viem 2.58.8 still pins ws 8.21.0,
+  so every package lifts it with an npm `overrides` entry; the browser builds do not change.
+- Market prices: a 24-hour or 7-day change of -100% or less is treated as unknown, so no total divides by zero.
+
+### Stats, token approvals, ENS names and a Sourcify API — 2026-12-02
+
+- Explorer **Stats** page (`/stats`, `GET /api/chainstats?days=7|30|90|365|all`): transactions a second, block time and
+  gas now; per UTC day blocks, transactions by kind, fees and the burned base fee, gas, active and new addresses, new
+  and verified contracts, token transfers and new tokens; the window against the one before it; top gas spenders,
+  gas-heavy contracts, busiest contracts and most moved tokens.
+- **Token approvals** in Tools (`/revoke` on the app): every ERC-20 allowance and "all items" approval of an address with
+  what is allowed now, and a Revoke button for its owner. `GET /api/address/<address>/approvals` now carries the current
+  allowance, the token and the spender's name.
+- **ENS names**: an address without an OysBio label shows its primary ENS name (read on Ethereum, forward-checked,
+  ENSIP-15 normal form only), and the search takes ENS names (`GET /api/ens/names`, `GET /api/ens/resolve`).
+- **Sourcify API v2** on the explorer (`/api/sourcify`): `forge verify-contract --verifier sourcify --verifier-url
+  https://explorer.oys.bio/api/sourcify/` and Hardhat's Sourcify option verify with the explorer's own verifier.
+- oys.bio: *Add to wallet* switches the wallet when it knows the network, connects first if the wallet asks for it,
+  and only then adds the network.
+
 ### Seventh audit pass — 2026-12-01
 
 - A seventh pass of the internal security review (revision 9.2) of the changes of the day: the NFT market look, the
@@ -161,6 +186,12 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
   from the chain, and a dry run of `linux/setup-proxy.sh` no longer prints the metrics token.
 
 ## OysBio Wallet
+
+### 0.7.1 — 2026-12-02
+
+- A site that is not connected and asks to switch to a network the wallet knows (an *Add to wallet* button, for
+  example on oys.bio) now gets a "Switch network?" screen: the user decides, and the site still sees no address. It
+  used to end in "This site is not connected". A connected site switches as before.
 
 ### 0.7.0 — 2026-12-02
 

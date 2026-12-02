@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "OysBio Wallet",
   "short_name": "OysBio",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Wallet for OysBio Chain, Ethereum, Base, BNB Chain and any EVM network. Bridge and swap inside. Keys stay encrypted in this browser.",
   "minimum_chrome_version": "111",
   "icons": {

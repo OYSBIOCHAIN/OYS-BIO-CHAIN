@@ -93,6 +93,20 @@ oysbio verify 0xYourContract src/MyToken.sol:MyToken \
 # environment: OYSBIO_PRIVATE_KEY (or PRIVATE_KEY), optional OYSBIO_EXPLORER_URL
 ```
 
+**With Foundry's or Hardhat's own Sourcify verifier** (no key, no sign-in): the explorer answers Sourcify's verification API at `{{API}}/sourcify`.
+
+```bash
+forge verify-contract 0xYourContract src/MyToken.sol:MyToken \
+  --chain-id {{CHAIN_ID}} --verifier sourcify --verifier-url {{API}}/sourcify/ --watch
+```
+
+```js
+// hardhat.config.js (@nomicfoundation/hardhat-verify), then: npx hardhat verify --network oysbio 0xYourContract
+sourcify: { enabled: true, apiUrl: '{{API}}/sourcify' },
+```
+
+The match is the same as on the *Verify contract* page: "exact_match" when the metadata matches too, "match" when only the code does. Lookups: `GET {{API}}/sourcify/v2/contract/{{CHAIN_ID}}/<address>`.
+
 **In the browser**: explorer → *Verify contract* → sign in with your wallet → paste the standard JSON input or single-file source, pick the compiler version and settings.
 
 **Through the API**: `POST {{API}}/verify` after Sign-In with Ethereum, see [Explorer API](api.md#verification).

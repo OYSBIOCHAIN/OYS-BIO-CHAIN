@@ -582,6 +582,10 @@ const uiActions = {
           const { network: add } = await uiActions.addNetwork({ ...p.payload.network, chainId: p.payload.network.id });
           await uiActions.setNetwork({ key: add.key });
           out = { result: null };
+        } else if (p.kind === 'switchChain') {
+          if (!networkByKey(p.payload.network, l.customNetworks, l.rpcOverrides)) throw new Error('This network is no longer in the wallet.');
+          await uiActions.setNetwork({ key: p.payload.network });
+          out = { result: null };
         } else if (p.kind === 'tx') {
           const tx = dappTx(p.payload.tx, address);
           const d = await describeCall(netOf(l), tx).catch(() => null);
@@ -728,10 +732,12 @@ async function handleRpc(msg, sender) {
       const p0 = params[0] || {};
       const target = networkById(parseInt(String(p0.chainId), 16), l.customNetworks, l.rpcOverrides);
       if (target) {
-        // only a connected site changes the network the wallet is on (audit 1 Dec 2026: any page could switch it
-        // without asking, between OysBio Chain and the other networks the wallet knows since 0.5.0)
-        if (target.key !== n.key && !connected) return E.unauthorized();
-        if (target.key !== n.key) await uiActions.setNetwork({ key: target.key });
+        if (target.key === n.key) return { result: null };
+        // a connected site may change the network the wallet is on; any other page asks, and the user decides (audit
+        // 1 Dec 2026: no page may switch it silently; 0.7.1: "Add to wallet" buttons of sites that are not connected,
+        // such as oys.bio, ended in an error instead of asking, decided 2 Dec 2026). No address is shared by switching.
+        if (!connected) return ask('switchChain', origin, tabId, msg.id, { network: target.key });
+        await uiActions.setNetwork({ key: target.key });
         return { result: null };
       }
       if (method === 'wallet_switchEthereumChain') return E.chain();

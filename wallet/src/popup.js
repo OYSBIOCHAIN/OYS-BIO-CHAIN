@@ -767,6 +767,12 @@ const screens = {
       title = 'Add this network?';
       body = `<dl class="card kv"><dt>Network</dt><dd>${esc(n.name)}</dd><dt>Chain ID</dt><dd>${esc(n.id)}</dd><dt>RPC</dt><dd class="mono">${esc(n.rpc)}</dd><dt>Coin</dt><dd>${esc(n.symbol)}</dd>${n.explorer ? `<dt>Explorer</dt><dd class="mono">${esc(n.explorer)}</dd>` : ''}</dl><div class="note warn">The wallet asks this RPC for its chain ID first. Your address is sent to the RPC when you use the network: add it only if you trust this site.</div>`;
       yes = 'Add and switch';
+    } else if (p.kind === 'switchChain') {
+      // a site that is not connected asks to move the wallet to a network it already knows (0.7.1)
+      const to = st.networks.find((x) => x.key === p.payload.network) || { name: p.payload.network, symbol: '' };
+      title = 'Switch network?';
+      body = `<dl class="card kv"><dt>From</dt><dd>${esc(st.network.name)}</dd><dt>To</dt><dd>${esc(to.name)}</dd>${to.id ? `<dt>Chain ID</dt><dd>${esc(to.id)}</dd>` : ''}${to.symbol ? `<dt>Coin</dt><dd>${esc(to.symbol)}</dd>` : ''}</dl><p class="muted small">This site is not connected: it does not see your address, and switching shares nothing with it.</p>`;
+      yes = 'Switch network';
     } else if (p.kind === 'sign') {
       title = 'Sign this message?';
       body = `<pre class="msg">${esc(p.payload.text != null ? p.payload.text : p.payload.data)}</pre><p class="muted small">Signing costs nothing. Only sign messages you understand.</p>`;

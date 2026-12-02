@@ -71,6 +71,10 @@ try {
 
   const ui = await open(`chrome-extension://${extId}/popup.html`);
   const call = (action, args = {}) => ui.ev(`chrome.runtime.sendMessage({ type: 'oys-ui', action: ${JSON.stringify(action)}, args: ${JSON.stringify(args)} })`);
+  // click an element as soon as it is on the screen: a screen is drawn after a message round trip to the background,
+  // which on a busy machine can take longer than a fixed pause (the cause of the earlier "reading 'click'" stops)
+  const tap = (sel, ms = 15000, click = true) => ui.ev(`new Promise((res) => { const end = Date.now() + ${ms}; const t = () => { const el = document.querySelector(${JSON.stringify(sel)}); if (el) { if (${click}) el.click(); res(true); } else if (Date.now() > end) res(false); else setTimeout(t, 100); }; t(); })`);
+  const seen = (sel, ms = 10000) => tap(sel, ms, false);
   const firstText = await ui.ev('document.body.innerText');
   check('welcome screen shows', firstText.includes('Create a new wallet'), firstText.includes('Create a new wallet') ? '' : `screen text: ${JSON.stringify(firstText.slice(0, 160))}; state: ${JSON.stringify(await call('state')).slice(0, 200)}`);
   await ui.shot('1-welcome');
@@ -118,11 +122,20 @@ try {
   check('signing before connecting is refused (4100)', (await dapp.ev(`window.oysbio.request({ method: 'personal_sign', params: ['0x68656c6c6f', '${address}'] }).then(() => 0, (e) => e.code)`)) === 4100);
   check('eth_sign is not supported (4200)', (await dapp.ev(`window.oysbio.request({ method: 'eth_sign', params: ['${address}', '0x00'] }).then(() => 0, (e) => e.code)`)) === 4200);
   check('unknown chain is refused (4902)', (await dapp.ev(`window.oysbio.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x539' }] }).then(() => 0, (e) => e.code)`)) === 4902);
-  // a site that is not connected cannot move the wallet to another network (audit 1 Dec 2026)
-  const unconnectedSwitch = await dapp.ev(`window.oysbio.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2105' }] }).then(() => 0, (e) => e.code)`);
-  check('a site that is not connected cannot switch the wallet\'s network (4100)', unconnectedSwitch === 4100 && (await call('state')).network.key === 'testnet', String(unconnectedSwitch));
-
   const pending = async (kind) => { for (let i = 0; i < 40; i++) { const s = await call('state'); const p = s.pending.find((x) => x.kind === kind); if (p) return p; await sleep(250); } return null; };
+
+  // a site that is not connected never moves the wallet to another network by itself (audit 1 Dec 2026); since 0.7.1
+  // it asks, and the user decides ("Add to wallet" on oys.bio ended in "not connected", decided 2 Dec 2026)
+  await dapp.ev(`(window.__sw = window.oysbio.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2105' }] }).then(() => 0, (e) => e.code), 1)`);
+  const askSwitch = await pending('switchChain');
+  check('a site that is not connected asks before switching the network, and nothing moves until the user decides', !!askSwitch && askSwitch.payload.network === 'base' && (await call('state')).network.key === 'testnet');
+  if (askSwitch) await call('resolve', { id: askSwitch.id, approve: false });
+  check('a rejected switch leaves the network as it was (4001)', (await dapp.ev('window.__sw')) === 4001 && (await call('state')).network.key === 'testnet');
+  await dapp.ev(`(window.__add = window.oysbio.request({ method: 'wallet_addEthereumChain', params: [{ chainId: '0x110a5', chainName: 'OysBio Chain', nativeCurrency: { name: 'OYS', symbol: 'OYS', decimals: 18 }, rpcUrls: ['https://rpc.oys.bio'] }] }).then(() => 'ok', (e) => e.code), 1)`);
+  const askAdd = await pending('switchChain');
+  if (askAdd) await call('resolve', { id: askAdd.id, approve: true });
+  check('"Add to wallet" for a network the wallet knows, approved: the wallet switches and the site still sees no address', (await dapp.ev('window.__add')) === 'ok' && (await call('state')).network.key === 'mainnet' && (await dapp.ev(`window.oysbio.request({ method: 'eth_accounts' }).then((a) => a.length)`)) === 0);
+  await call('setNetwork', { key: 'testnet' });
   const approvalShot = async (name) => { const t = (await targets()).find((x) => x.type === 'page' && x.url.includes('popup.html?approve')); if (!t || !SHOTS) return; const a = await attach(t.webSocketDebuggerUrl); await a.cdp('Emulation.setDeviceMetricsOverride', { width: 380, height: 580, deviceScaleFactor: SCALE, mobile: false }); await sleep(1500); await a.shot(name); a.close(); };
 
   await dapp.ev(`(window.__r = window.oysbio.request({ method: 'eth_requestAccounts' }).then((a) => ({ a }), (e) => ({ code: e.code })), 1)`);
@@ -313,7 +326,6 @@ try {
   let ok1155 = false;
   if (s1155.hash) { await chain.waitForTransactionReceipt({ hash: s1155.hash, timeout: 60000 }); ok1155 = (await chain.readContract({ address: coll, abi: i1155, functionName: 'balanceOf', args: [to, 7n] })) === 2n && (await chain.readContract({ address: coll, abi: i1155, functionName: 'balanceOf', args: [address, 7n] })) === 3n; }
   check('sending 2 of 5 ERC-1155 items from the wallet works', ok1155, s1155.hash || s1155.error);
-  const tap = (sel, ms = 15000) => ui.ev(`new Promise((res) => { const end = Date.now() + ${ms}; const t = () => { const el = document.querySelector(${JSON.stringify(sel)}); if (el) { el.click(); res(true); } else if (Date.now() > end) res(false); else setTimeout(t, 200); }; t(); })`);
   await ui.ev('location.reload()'); await sleep(2500);
   await tap('[data-tab="nfts"]'); await sleep(1500);
   await tap('[data-act="nft"]'); await sleep(1500);
@@ -434,10 +446,10 @@ try {
   const perm = (perms.list || []).find((x) => x.symbol === 'tUSD' && x.spender.toLowerCase() === to.toLowerCase());
   check('permissions list shows the unlimited approval', !!perm && perm.unlimited === true, perms.scanned ? 'found by scanning the chain' : 'from the wallet record');
   check('permissions come from a full scan through the explorer (chain longer than the 5,000-block RPC limit)', perms.scanned === true && perms.source === 'explorer', `${perms.source}, scanned ${perms.scanned}`);
-  await ui.ev(`document.querySelector('[data-view="settings"]').click()`); await sleep(900);
+  await tap('[data-view="settings"]'); await seen('#locktimer'); await sleep(900);
   await ui.shot('8-settings');
   check('settings show the lock countdown', /Locks in \d+:\d\d/.test(await ui.ev(`document.getElementById('locktimer')?.innerText || ''`)));
-  await ui.ev(`document.querySelector('[data-view="approvals"]').click()`); await sleep(3500);
+  await tap('[data-view="approvals"]'); await sleep(3500);
   await ui.shot('9-permissions');
   const rv = await call('revoke', { kind: perm.kind, token: perm.token, spender: perm.spender });
   if (rv.hash) await chain.waitForTransactionReceipt({ hash: rv.hash, timeout: 60000 });
@@ -461,7 +473,7 @@ try {
   check('history from the explorer shows coin and token movements, in and out', !!feedRows && feedRows.some((x) => x.kind === 'token' && x.symbol === 'tUSD') && feedRows.some((x) => x.kind === 'tx' && x.to && x.to.toLowerCase() === address.toLowerCase()), feedRows ? `${feedRows.length} rows` : 'no rows');
   await ui.ev('location.reload()'); await sleep(4500);
   await ui.shot('3-home-tokens');
-  await ui.ev(`document.querySelector('[data-tab="activity"]').click()`); await sleep(2500);
+  await tap('[data-tab="activity"]'); await sleep(2500);
   await ui.shot('7-activity');
   check('activity tab renders rows', (await ui.ev(`document.querySelectorAll('#list a.item').length`)) >= 3);
 
@@ -618,11 +630,11 @@ try {
   // a keystore file (JSON, written by geth) chosen in the popup, decrypted with its own password
   const keystore = fs.readFileSync(path.join(HERE, 'fixtures', 'keystore-scrypt-light.json'), 'utf8');
   await ui.ev(`location.reload()`); await sleep(2000);
-  await ui.ev(`document.querySelector('[data-view="accounts"]').click()`); await sleep(500);
+  await tap('[data-view="accounts"]'); await seen('.group'); await sleep(500);
   check('accounts screen groups the accounts by wallet', (await ui.ev(`document.querySelectorAll('.group').length`)) === 3);
   await ui.shot('9-accounts');
-  await ui.ev(`document.querySelector('[data-view="addWallet"]').click()`); await sleep(400);
-  await ui.ev(`document.querySelector('[data-view="importJson"]').click()`); await sleep(400);
+  await tap('[data-view="addWallet"]'); await sleep(400);
+  await tap('[data-view="importJson"]'); await sleep(400);
   await ui.ev(`(() => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(keystore)}], 'UTC--keystore.json', { type: 'application/json' })); const i = document.getElementById('kf'); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await sleep(500);
   check('the chosen file shows its account before importing', /0xaef3/i.test(await ui.ev(`document.getElementById('kf-info').textContent`)));
@@ -642,8 +654,8 @@ try {
   const startWith = async (view, fill) => {
     await call('reset', { confirm: 'RESET' });
     await ui.ev('location.reload()'); await sleep(1500);
-    await ui.ev(`document.querySelector('[data-view="restore"]').click()`); await sleep(300);
-    await ui.ev(`document.querySelector('[data-view="${view}"]').click()`); await sleep(300);
+    await tap('[data-view="restore"]'); await sleep(300);
+    await tap(`[data-view="${view}"]`); await sleep(300);
     await ui.ev(fill);
     await sleep(4500);
     return call('state');
