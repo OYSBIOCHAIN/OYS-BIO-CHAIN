@@ -25,10 +25,3 @@ updates:
     ignore:
       - dependency-name: solc
       - dependency-name: '@openzeppelin/contracts'
-  # The wallet's libraries change only in a wallet release, so that each published ZIP can be rebuilt from its tag and
-  # every release is reviewed with them. No version update pull requests here; security updates still open.
-  - package-ecosystem: npm
-    directory: /wallet
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 0

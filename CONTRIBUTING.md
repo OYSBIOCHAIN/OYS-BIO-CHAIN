@@ -35,9 +35,6 @@ cd contracts && npm test
 cd sdk && npm ci && node scripts/sync-core.mjs --check
 node --test --test-name-pattern="chain definitions|wallet parameters" test/sdk.test.mjs
 
-# Wallet
-cd wallet && npm ci && npm test && npm run build
-
 # Foundry template
 cd templates/foundry && forge install foundry-rs/forge-std@v1.17.0 OpenZeppelin/openzeppelin-contracts@v5.4.0 --no-git --shallow && forge test
 ```

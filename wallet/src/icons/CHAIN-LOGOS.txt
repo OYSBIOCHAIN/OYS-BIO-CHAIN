@@ -1,7 +1,0 @@
-Network logos (chain-*.png)
-
-The logos of Ethereum, Base, Arbitrum, Optimism, BNB Chain and Robinhood Chain are trademarks of their owners. OysBio
-Wallet shows them only to name those networks in its network picker; it is not affiliated with or endorsed by them.
-
-Source files: https://github.com/trustwallet/assets (MIT License), blockchains/<name>/info/logo.png, cut to a circle and
-resized to 96 x 96 pixels for this wallet on 1 December 2026.

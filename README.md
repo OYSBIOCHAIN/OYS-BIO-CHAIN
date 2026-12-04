@@ -39,11 +39,10 @@ A block is final when it is **safe**: ask any node with `eth_getBlockByNumber("s
 | `templates/foundry/` | Foundry project to start from: an ERC-20 with permit on OpenZeppelin 5.4 |
 | `developers/` | Developer documentation (JSON-RPC, deploying contracts, explorer API, SDK, wallets); the explorers serve it at `/developers` |
 | `examples/` | A Node.js example and a wallet dApp example |
-| `wallet/` | Source of OysBio Wallet, a Manifest V3 browser extension |
 | `patches/` | The OysBio changes to go-ethereum v1.13.15 (commit `c5ba367e`): branding, Clique fallback signing, security fixes, reorg guard, BFT safe quorum with validator locks, and in `patches/evm-ext/` the OysBio EVM extension (A3) with its activation schedules. The same changes as git commits: [OYSBIOCHAIN/oys-bio](https://github.com/OYSBIOCHAIN/oys-bio) |
 | `release/` | The node package for validator and RPC operators, and how it is built and signed |
 | `chain/` | Genesis, network settings, validator registry and contract registry of both networks |
-| `explorer/web/src/lib/` | Multisig, governance, Multi-Send, mining and swap logic shared by the explorer, the contract tests, the SDK and the wallet |
+| `explorer/web/src/lib/` | Multisig, governance, Multi-Send and mining logic shared by the explorer, the contract tests, the miner and the SDK |
 | `miner/` | The command-line OYS miner |
 | `listing/` | Chain registry entries |
 | `brand/` | The OYS BIO CHAIN logo package |
@@ -77,7 +76,6 @@ Foundry are needed.
 | Contracts (Foundry) | `npm ci` in `contracts/`, then in `contracts/foundry/`: `forge install foundry-rs/forge-std@v1.17.0 OpenZeppelin/openzeppelin-contracts@v5.4.0 --no-git` and `forge test` |
 | Contracts (on a local OysBio chain) | the node binary in `bin/` (`oysbio-linux-amd64`, or `oysbio.exe` on Windows), `npm ci` in the root and in `contracts/`, then `npm test` in `contracts/` |
 | SDK | `npm ci` in the root and in `sdk/`; `node scripts/sync-core.mjs --check` and the offline tests in `test/sdk.test.mjs` |
-| Wallet | `npm ci`, `npm test` and `npm run build` in `wallet/` |
 | Foundry template | `forge install` and `forge test` in `templates/foundry/` |
 
 ## Security status

@@ -137,22 +137,6 @@ jobs:
           npm ci --no-audit --no-fund
           node --test --test-concurrency=1 test/offline.test.mjs
 
-  wallet:
-    name: Wallet
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - name: Unit tests and build
-        working-directory: wallet
-        run: |
-          npm ci --no-audit --no-fund
-          npm test
-          npm run build
-
   template:
     name: Foundry template
     runs-on: ubuntu-latest
