@@ -58,7 +58,21 @@ A validator leaves the same way, with `vote remove 0x<address>`.
 
 ## Current release
 
-The networks run release 1.0.3 with the OysBio EVM extension (Linux amd64 binary sha256
-`f99e9ac8f3bf8408c27d59d3e70bf5cff06b62dd1015c3ebfe0f022980f17eaa`). It rebuilds byte for byte from go-ethereum
-v1.13.15 and the patches in `patches/`; the CI workflow of this repository checks that on every change. A signed
-package of this release is not published yet.
+The networks run release 1.0.4 (Linux amd64 binary sha256
+`3e798e230df79fcd799e706387d2e2677d1582b5596c6f16a40d96a0bd12265c`), with the fee vault from Mainnet block 184,000
+and Testnet block 289,000. Its source is published with the release as `oysbio-source-1.0.4.tar.gz` and rebuilds
+byte for byte with the command in the package's `source/BUILD.md`. The CI workflow of this repository rebuilds the
+previous release, 1.0.3 with the OysBio EVM extension (`f99e9ac8f3bf8408c27d59d3e70bf5cff06b62dd1015c3ebfe0f022980f17eaa`),
+from go-ethereum v1.13.15 and the patches in `patches/`. Releases carry checksums; a signed package is not published
+yet.
+
+## Publishing a release on GitHub
+
+The `Release` workflow (`.github/workflows/release.yml`) publishes a version that is already on
+[docs.oys.bio/downloads](https://docs.oys.bio/downloads):
+
+1. Write the notes in `release/notes/<version>.md`, including the sha256 of the Linux amd64 binary.
+2. Push the tag `v<version>`, or run the workflow by hand (Actions, Release, Run workflow) with the version.
+
+The workflow downloads every file of that version, checks it against its `SHA256SUMS`, refuses a Linux amd64 binary
+whose sha256 is not the one in the notes, and attaches the files to the release. It builds nothing and uses no secret.

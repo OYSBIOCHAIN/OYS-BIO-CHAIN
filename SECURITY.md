@@ -24,9 +24,9 @@ There is no bug bounty programme at this time.
 
 | Component | Supported |
 | --- | --- |
-| Node: 1.0.3 with the OysBio EVM extension (Linux amd64 sha256 `f99e9ac8…7eaa`) | yes, the version running on both networks |
-| Node: earlier releases | no: they cannot follow either network after the EVM extension became active |
-| OysBio Wallet | the latest version (0.4.0) |
+| Node: 1.0.4 (Linux amd64 sha256 `3e798e23…265c`) | yes, the version running on both networks |
+| Node: earlier releases | no: they cannot follow either network after the fee vault became active |
+| OysBio Wallet | reported in its own repository, [OYSBIOCHAIN/OYS-BIO-EXTENSIONS](https://github.com/OYSBIOCHAIN/OYS-BIO-EXTENSIONS) |
 | `@oysbio/sdk` | the latest version |
 | Contracts | the deployed versions listed in `chain/<network>/contracts.json` |
 

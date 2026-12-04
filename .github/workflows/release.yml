@@ -1,0 +1,94 @@
+name: Release
+
+# Publishes the GitHub release of a node version from the files that are already public on
+# https://docs.oys.bio/downloads/<version>/. Nothing is built here and no secret is used.
+#
+#   - a pushed tag v<version> (for example v1.0.4), or
+#   - by hand: Actions, Release, Run workflow, version 1.0.4 (the tag v1.0.4 is then made on main).
+#
+# Every file is checked against the SHA256SUMS of that version before it is attached, and the Linux amd64 binary must
+# have the sha256 written in release/notes/<version>.md of this repository, so a changed download site alone cannot
+# change a release. The notes of the release are that file. Running it again for the same version replaces the files
+# and the notes, which is safe: they are the same bytes.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Node version, for example 1.0.4'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Publish the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      BASE: https://docs.oys.bio/downloads
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Version and notes
+        id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then v="$INPUT_VERSION"; else v="${GITHUB_REF_NAME#v}"; fi
+          if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then echo "::error::Not a version: $v"; exit 1; fi
+          notes="release/notes/$v.md"
+          if [ ! -f "$notes" ]; then echo "::error::$notes is missing: write the notes first"; exit 1; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "notes=$notes" >> "$GITHUB_OUTPUT"
+
+      - name: Download and check the files
+        env:
+          V: ${{ steps.v.outputs.version }}
+          NOTES: ${{ steps.v.outputs.notes }}
+        run: |
+          mkdir out
+          cd out
+          curl -fsSL --retry 3 -o SHA256SUMS "$BASE/$V/SHA256SUMS"
+          n=0
+          while read -r sum name; do
+            name="${name#\*}"
+            if ! printf '%s' "$name" | grep -Eq '^[A-Za-z0-9._-]+$'; then echo "::error::Unexpected file name in SHA256SUMS: $name"; exit 1; fi
+            curl -fsSL --retry 3 -o "$name" "$BASE/$V/$name"
+            n=$((n + 1))
+          done < SHA256SUMS
+          sha256sum -c SHA256SUMS
+          for f in "oysbio-node-$V-mainnet.tar.gz" "oysbio-node-$V-testnet.tar.gz" "oysbio-$V-linux-amd64" "oysbio-source-$V.tar.gz"; do
+            if [ ! -f "$f" ]; then echo "::error::$f is not in the release"; exit 1; fi
+          done
+          bin=$(sha256sum "oysbio-$V-linux-amd64" | cut -d' ' -f1)
+          if ! grep -q "$bin" "../$NOTES"; then echo "::error::The Linux amd64 binary ($bin) is not the one written in $NOTES"; exit 1; fi
+          echo "$n files checked; Linux amd64 binary $bin" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+          NOTES: ${{ steps.v.outputs.notes }}
+        run: |
+          tag="v$V"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" out/* --clobber
+            gh release edit "$tag" --title "OysBio node $V" --notes-file "$NOTES" --draft=false --latest
+            echo "Release $tag updated" >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh release create "$tag" out/* --title "OysBio node $V" --notes-file "$NOTES" --target "$GITHUB_SHA" --latest
+            echo "Release $tag published" >> "$GITHUB_STEP_SUMMARY"
+          fi
