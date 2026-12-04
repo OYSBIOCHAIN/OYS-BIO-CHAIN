@@ -29,7 +29,8 @@ This repository publishes the node releases and everything that lets anyone chec
 settings of both networks, the source of the official contracts, and every change made to go-ethereum.
 
 > [!TIP]
-> Building an app? Start on [docs.oys.bio](https://docs.oys.bio) and with the SDK: `npm install @oysbio/sdk viem`.
+> Building an app? Start on [docs.oys.bio](https://docs.oys.bio) and with the SDK: `npm install @oysbio/sdk viem`
+> ([source](https://github.com/OYSBIOCHAIN/OYS-BIO-SDK)).
 
 ## Networks
 
@@ -84,7 +85,7 @@ the CREATE2 deployer, CreateX, Permit2 and the ERC-4337 EntryPoints are at their
 </tr>
 </table>
 
-**Use the SDK**
+**Use the [SDK](https://github.com/OYSBIOCHAIN/OYS-BIO-SDK)**
 
 ```js
 import { oysbio, waitForSafe } from '@oysbio/sdk';
