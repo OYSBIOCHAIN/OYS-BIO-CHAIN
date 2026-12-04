@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { createBox, openBox, resealBox } from '../src/core/vault.js';
 import { newMnemonic, cleanMnemonic, cleanKey, newVault, signerOf, publicAccounts, walletsOf, addHdAccount, addPhrase, addKeyAccount, newKeyVault } from '../src/core/accounts.js';
 import { decryptKeystore, parseKeystore } from '../src/core/keystore.js';
+import { makeKeystore } from './make-keystore.mjs';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { NETWORKS, networkById, networkByKey, allNetworks, chainHex, checkRpcUrl, checkCustomNetwork } from '../src/core/networks.js';
 import { verifyMessage, verifyTypedData, recoverTransactionAddress, parseEther } from 'viem';
 
@@ -43,9 +45,11 @@ test('accounts: standard derivation path, new accounts, imported keys, bad input
   assert.equal(signerOf(vault, 0).address, '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266');
   assert.equal(addHdAccount(vault), 1);
   assert.equal(signerOf(vault, 1).address, '0x70997970C51812dc3A010C7d01b50e0d17dc79C8');
-  const key = cleanKey('0000000000000000000000000000000000000000000000000000000000000000');
+  // an imported key: a random one for this run, written without 0x as people often paste it
+  const raw = generatePrivateKey();
+  const key = cleanKey(raw.slice(2));
   assert.equal(addKeyAccount(vault, key), 2);
-  assert.equal(publicAccounts(vault)[2].address, '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC');
+  assert.equal(publicAccounts(vault)[2].address, privateKeyToAccount(raw).address);
   assert.throws(() => addKeyAccount(vault, key), /already/);
   assert.throws(() => cleanMnemonic('one two three'), /not a valid recovery phrase/);
   assert.throws(() => cleanKey('0x1234'), /64 hexadecimal/);
@@ -76,8 +80,9 @@ test('several wallets: a second recovery phrase with its own accounts; vaults fr
 });
 
 test('a wallet can start from a private key alone; the first recovery phrase added later becomes Wallet 1', () => {
-  const v = newKeyVault(cleanKey('0000000000000000000000000000000000000000000000000000000000000000'));
-  assert.equal(signerOf(v, 0).address, '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC');
+  const raw = generatePrivateKey();
+  const v = newKeyVault(cleanKey(raw));
+  assert.equal(signerOf(v, 0).address, privateKeyToAccount(raw).address);
   assert.deepEqual(walletsOf(v), [], 'no recovery phrase yet');
   assert.deepEqual(publicAccounts(v).map((a) => [a.type, a.wallet]), [['key', null]]);
   assert.throws(() => addHdAccount(v, 0), /No such wallet/);
@@ -89,20 +94,25 @@ test('a wallet can start from a private key alone; the first recovery phrase add
   assert.throws(() => addPhrase(v, TEST_PHRASE), /already in the wallet/);
 });
 
-test('keystore files (JSON): files written by geth (scrypt) and the pbkdf2 test vector of the standard; wrong password and bad files refused', async () => {
-  const fixture = (n) => fs.readFileSync(path.join(HERE, 'fixtures', n), 'utf8');
-  for (const n of ['keystore-scrypt-light.json', 'keystore-scrypt-standard.json']) {
-    const r = await decryptKeystore(fixture(n), 'correct horse 7');
-    // geth wrote the address into the file; decryptKeystore refuses a key that does not belong to it
-    assert.equal(r.address, '0xAEf36960077ce154f5f78C3F0295763179Bd27bF', n);
-    assert.match(r.key, /^0x[0-9a-f]{64}$/, n);
-    await assert.rejects(decryptKeystore(fixture(n), 'correct horse 8'), /Wrong password/, n);
+test('keystore files (JSON): geth\'s format with scrypt and the pbkdf2 variant of the standard, built for this run; wrong password and bad files refused', async () => {
+  // no key file is kept in the repository: each run builds its own from a random key (test/make-keystore.mjs)
+  const files = { light: makeKeystore('correct horse 7'), standard: makeKeystore('correct horse 7', { kind: 'standard' }), pbkdf2: makeKeystore('correct horse 7', { kind: 'pbkdf2' }) };
+  for (const [n, ks] of Object.entries(files)) {
+    const r = await decryptKeystore(ks.json, 'correct horse 7');
+    // the file carries the address; decryptKeystore refuses a key that does not belong to it
+    assert.equal(r.address, ks.address, n);
+    assert.equal(r.key, ks.key, n);
+    await assert.rejects(decryptKeystore(ks.json, 'correct horse 8'), /Wrong password/, n);
   }
+  // a file without an address (allowed by the standard) still opens, and gives the key it holds
+  const bare = JSON.parse(files.pbkdf2.json);
+  delete bare.address;
+  assert.equal((await decryptKeystore(JSON.stringify(bare), 'correct horse 7')).key, files.pbkdf2.key);
   // the address written in the file must belong to the key
-  const lying = JSON.parse(fixture('keystore-scrypt-light.json'));
+  const lying = JSON.parse(files.light.json);
   lying.address = 'f39fd6e51aad88f6f4ce6ab8827279cfffb92266';
   await assert.rejects(decryptKeystore(JSON.stringify(lying), 'correct horse 7'), /does not belong/);
-  const light = JSON.parse(fixture('keystore-scrypt-light.json'));
+  const light = JSON.parse(files.light.json);
   const variant = (f) => { const j = structuredClone(light); f(j); return JSON.stringify(j); };
   assert.throws(() => parseKeystore('not json'), /not a JSON file/);
   assert.throws(() => parseKeystore(JSON.stringify({ version: 1 })), /version 3/);
@@ -114,7 +124,7 @@ test('keystore files (JSON): files written by geth (scrypt) and the pbkdf2 test 
   assert.throws(() => parseKeystore('x'.repeat(70000)), /too large/);
   // geth writes "Crypto" in some versions
   const upper = variant((j) => { j.Crypto = j.crypto; delete j.crypto; });
-  assert.equal((await decryptKeystore(upper, 'correct horse 7')).address, '0xAEf36960077ce154f5f78C3F0295763179Bd27bF');
+  assert.equal((await decryptKeystore(upper, 'correct horse 7')).address, files.light.address);
 });
 
 test('signing: messages, typed data and transactions recover to the account', async () => {

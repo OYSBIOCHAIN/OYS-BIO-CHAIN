@@ -4,6 +4,8 @@ import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { verifyMessage, createPublicClient, http, parseEther, parseUnits, encodeFunctionData, erc20Abi, parseAbi } from 'viem';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { makeKeystore } from './make-keystore.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, '..', 'dist');
@@ -718,8 +720,9 @@ try {
   const revealed = await call('reveal', { password: 'another-pass-2' });
   check('settings show every recovery phrase', revealed.phrases.length === 2 && revealed.phrases[1].mnemonic === abandon);
 
-  // a keystore file (JSON, written by geth) chosen in the popup, decrypted with its own password
-  const keystore = fs.readFileSync(path.join(HERE, 'fixtures', 'keystore-scrypt-light.json'), 'utf8');
+  // a keystore file (JSON, geth's format, built for this run from a random key) chosen in the popup, decrypted with its own password
+  const ks = makeKeystore('correct horse 7');
+  const keystore = ks.json;
   await ui.ev(`location.reload()`); await sleep(2000);
   await tap('[data-view="accounts"]'); await seen('.group'); await sleep(500);
   check('accounts screen groups the accounts by wallet', (await ui.ev(`document.querySelectorAll('.group').length`)) === 3);
@@ -728,20 +731,21 @@ try {
   await tap('[data-view="importJson"]'); await sleep(400);
   await ui.ev(`(() => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(keystore)}], 'UTC--keystore.json', { type: 'application/json' })); const i = document.getElementById('kf'); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await sleep(500);
-  check('the chosen file shows its account before importing', /0xaef3/i.test(await ui.ev(`document.getElementById('kf-info').textContent`)));
+  check('the chosen file shows its account before importing', (await ui.ev(`document.getElementById('kf-info').textContent`)).toLowerCase().includes(ks.address.slice(0, 6).toLowerCase()));
   await ui.ev(`(() => { document.getElementById('kp').value = 'wrong password'; document.querySelector('form[data-form="import-json"]').requestSubmit(); })()`);
   await sleep(2500);
   check('a wrong file password is refused', /Wrong password/.test(await ui.ev(`document.querySelector('.note')?.textContent || ''`)));
   await ui.ev(`(() => { document.getElementById('kp').value = 'correct horse 7'; document.querySelector('form[data-form="import-json"]').requestSubmit(); })()`);
   await sleep(4000);
   st = await call('state');
-  check('the keystore account is imported and in use', st.accounts[st.selected].address === '0xAEf36960077ce154f5f78C3F0295763179Bd27bF' && st.accounts[st.selected].type === 'key');
+  check('the keystore account is imported and in use', st.accounts[st.selected].address === ks.address && st.accounts[st.selected].type === 'key');
   await ui.shot('10-imported');
   const storedNow = await ui.ev(`chrome.storage.local.get(null).then((d) => JSON.stringify(d))`);
   check('neither the keystore file nor its password is stored', !storedNow.includes('correct horse') && !storedNow.includes(JSON.parse(keystore).crypto.ciphertext));
   await call('select', { index: 0 });
 
   // first run with a wallet the user already has: a private key, then a keystore file, each through the screens
+  const startKey = generatePrivateKey();
   const startWith = async (view, fill) => {
     await call('reset', { confirm: 'RESET' });
     await ui.ev('location.reload()'); await sleep(1500);
@@ -751,10 +755,10 @@ try {
     await sleep(4500);
     return call('state');
   };
-  st = await startWith('startKey', `(() => { document.getElementById('sk').value = '0000000000000000000000000000000000000000000000000000000000000000'; document.getElementById('pw').value = 'start-pass-1'; document.getElementById('pw2').value = 'start-pass-1'; document.querySelector('form[data-form="start-key"]').requestSubmit(); })()`);
-  check('first run with a private key opens a wallet with that one account and no recovery phrase', st.hasWallet && st.unlocked && st.accounts.length === 1 && st.accounts[0].address === '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC' && st.wallets.length === 0);
+  st = await startWith('startKey', `(() => { document.getElementById('sk').value = '${startKey.slice(2)}'; document.getElementById('pw').value = 'start-pass-1'; document.getElementById('pw2').value = 'start-pass-1'; document.querySelector('form[data-form="start-key"]').requestSubmit(); })()`);
+  check('first run with a private key opens a wallet with that one account and no recovery phrase', st.hasWallet && st.unlocked && st.accounts.length === 1 && st.accounts[0].address === privateKeyToAccount(startKey).address && st.wallets.length === 0);
   st = await startWith('startJson', `(() => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(keystore)}], 'UTC--keystore.json', { type: 'application/json' })); const i = document.getElementById('kf'); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); setTimeout(() => { document.getElementById('kp').value = 'correct horse 7'; document.getElementById('pw').value = 'start-pass-2'; document.getElementById('pw2').value = 'start-pass-2'; document.querySelector('form[data-form="start-json"]').requestSubmit(); }, 400); })()`);
-  check('first run with a keystore file opens a wallet with that account', st.hasWallet && st.unlocked && st.accounts.length === 1 && st.accounts[0].address === '0xAEf36960077ce154f5f78C3F0295763179Bd27bF' && st.accounts[0].type === 'key');
+  check('first run with a keystore file opens a wallet with that account', st.hasWallet && st.unlocked && st.accounts.length === 1 && st.accounts[0].address === ks.address && st.accounts[0].type === 'key');
   await ui.shot('12-start-keystore');
   const firstPhrase = await call('addWallet', { mnemonic: abandon });
   st = await call('state');
