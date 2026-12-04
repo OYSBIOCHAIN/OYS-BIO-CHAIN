@@ -31,7 +31,7 @@ Refused on public RPC: `personal_*`, `admin_*`, `miner_*`, `engine_*`, `eth_sign
 
 ### Block tags
 
-`latest`, `earliest`, `pending` and **`safe`**. `safe` is the newest final block: a quorum of the validators (3 of 4) sealed it or built on it, twice, and the node refuses any reorganisation below it. `finalized` is not used; use `safe`.
+`latest`, `earliest`, `pending` and **`safe`**. `safe` is the newest final block: a quorum of the validators (n − ⌊(n−1)/3⌋: all 3 of 3 today, 3 of 4 with four) sealed it or built on it, twice, and the node refuses any reorganisation below it. `finalized` is not used; use `safe`.
 
 ```bash
 curl -s {{RPC_URL}} -H 'content-type: application/json' \

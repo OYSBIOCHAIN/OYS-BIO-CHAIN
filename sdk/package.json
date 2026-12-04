@@ -1,6 +1,6 @@
 {
   "name": "@oysbio/sdk",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "OysBio Chain SDK: chain definitions for viem, explorer API client, Safe finality, wallet helpers, faucet, contract verification, Multi-Send and multisig helpers",
   "license": "MIT",
   "author": "OysBio",

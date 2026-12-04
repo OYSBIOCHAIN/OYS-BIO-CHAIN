@@ -11,8 +11,9 @@ const kind = process.argv[2];
 const OUT = kind === 'store'
   ? path.join(HERE, 'release', `oysbio-wallet-${version}-store.zip`)
   : kind === 'site'
-    // the download package goes to the website when the wallet sits in the full OysBio tree, else next to the store one
-    ? fs.existsSync(path.join(HERE, '..', 'website', 'public', 'wallet')) ? path.join(HERE, '..', 'website', 'public', 'wallet', `oysbio-wallet-${version}.zip`) : path.join(HERE, 'release', `oysbio-wallet-${version}.zip`)
+    // a ZIP for our own testing only: since 4 Dec 2026 the wallet is offered through the Chrome Web Store alone, so this
+    // package never goes to the website (wallet.oys.bio links to the store listing)
+    ? path.join(HERE, 'release', `oysbio-wallet-${version}.zip`)
     : null;
 if (!OUT) {
   console.error('Usage: node pack.mjs store|site   (build first: store = npm run build:store, site = npm run build)');

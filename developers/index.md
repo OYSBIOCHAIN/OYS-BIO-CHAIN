@@ -16,9 +16,9 @@ The public endpoints go live with each network's public launch. This page, read 
 ## Five things that differ from Ethereum
 
 1. **Pick the EVM version.** The chain runs the London rules (EIP-1559) plus four newer opcodes: `PUSH0`, `MCOPY`, `TLOAD` and `TSTORE` (Mainnet from block 57,000, Testnet from block 147,100). Code compiled for `paris`, `shanghai` or `cancun` runs, as long as it does not rely on what OysBio leaves out: blob opcodes, the Cancun change to `SELFDESTRUCT` and the initcode size limit. The templates use `paris`, which works with every tool.
-2. **Final means Safe.** Blocks come every 3 seconds, but a block is final only when it is *Safe*: a quorum of validators (3 of 4) sealed it or built on it, twice. Ask any node with `eth_getBlockByNumber("safe", false)`, or use `waitForSafe` from the SDK. Credit deposits only when their block is Safe.
+2. **Final means Safe.** Blocks come every 3 seconds, but a block is final only when it is *Safe*: a quorum of the validators (n − ⌊(n−1)/3⌋: all 3 of 3 today, 3 of 4 with four) sealed it or built on it, twice. Ask any node with `eth_getBlockByNumber("safe", false)`, or use `waitForSafe` from the SDK. Credit deposits only when their block is Safe.
 3. **Sign in your wallet, send raw.** Public RPC never holds keys: `eth_sendTransaction` and `eth_sign*` are refused. Sign locally (wallet, Foundry, viem) and send with `eth_sendRawTransaction`, which every tool does by default.
-4. **Fees are low and simple.** EIP-1559 with a base fee that is burned; any priority fee of at least 1 wei is accepted. Legacy (type 0) transactions also work.
+4. **Fees go to the fee vault.** EIP-1559 with a base fee of a few wei; any priority fee of at least 1 wei is accepted. The whole gas fee (base fee and priority fee) goes to the network's fee vault contract, not to validators, and nothing is burned (mainnet from block 184,000, testnet from block 289,000). Legacy (type 0) transactions also work.
 5. **Verify on OysBio Explorer.** Source verification uses the explorer's own API (Sign-In with Ethereum, standard JSON input). The SDK command `oysbio verify` does it from a Foundry or Hardhat build.
 
 ## Quick start on the testnet

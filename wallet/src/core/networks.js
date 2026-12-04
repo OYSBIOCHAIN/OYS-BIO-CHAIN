@@ -56,16 +56,24 @@ export function checkRpcUrl(u) {
 }
 
 /** A network the user adds: checked and cleaned. The RPC is asked for its chain id before it is saved. */
-export function checkCustomNetwork({ name, rpc, chainId, symbol, explorer }) {
+export function checkCustomNetwork({ name, rpc, chainId, symbol, explorer }, { fromSite = false } = {}) {
   const id = Number(String(chainId ?? '').trim().startsWith('0x') ? parseInt(String(chainId).trim(), 16) : String(chainId ?? '').trim());
   if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Enter the chain ID as a whole number, for example 137.');
   if (Object.values(NETWORKS).some((n) => n.id === id)) throw new Error('This network is built into the wallet: change its RPC under Networks instead.');
-  const nm = String(name || '').trim().replace(/[<>"'`]/g, '');
+  const nm = String(name || '').trim().replace(/[<>"'`]/g, '').replace(/\s+/g, ' ');
   if (!nm || nm.length > 32) throw new Error('Enter a network name of up to 32 characters.');
+  // Latin letters, digits and a few signs only: a Cyrillic "Е" or a zero-width character could otherwise make a name
+  // look exactly like a built-in one (audit 3 Dec 2026)
+  if (!/^[A-Za-z0-9 .,()\-_+#&/]+$/.test(nm)) throw new Error('Use Latin letters, digits and spaces in the network name.');
   // a network added by a site or by hand cannot take the name of a built-in one (audit 1 Dec 2026: "Base" on another
-  // chain ID would look like Base in the network picker)
+  // chain ID would look like Base in the network picker), nor that name with "Mainnet", "Network" or "Chain" added
+  // (audit 3 Dec 2026: "Ethereum Mainnet"), nor the OysBio name at all
   const taken = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (Object.values(NETWORKS).some((n) => [n.name, n.short].some((x) => taken(x) === taken(nm)))) throw new Error('This name belongs to a network built into the wallet. Choose another name.');
+  const bare = (s) => taken(s).replace(/(mainnet|network|chain|one|rpc|official)/g, '');
+  if (/oysbio|oysblo|oys810|0ysbio/.test(taken(nm))) throw new Error('Only the networks built into the wallet carry the OysBio name. Choose another name.');
+  if (Object.values(NETWORKS).some((n) => [n.name, n.short].some((x) => taken(x) === taken(nm) || (bare(x) && bare(x) === bare(nm))))) throw new Error('This name belongs to a network built into the wallet. Choose another name.');
+  // a site may not point the wallet at a node on this computer; the user can, by hand (audit 3 Dec 2026)
+  if (fromSite && /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(String(rpc || '').trim())) throw new Error('A site cannot add a network that uses a node on this computer. Add it by hand under Networks if you run that node.');
   const sym = String(symbol || '').trim().toUpperCase();
   if (!/^[A-Z0-9.]{1,8}$/.test(sym)) throw new Error('Enter the coin symbol: up to 8 letters or digits, for example POL.');
   let exp = '';

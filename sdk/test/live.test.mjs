@@ -34,6 +34,15 @@ for (const [key, chain] of [['mainnet', oysbio], ['testnet', oysbioTestnet]]) {
     await ws.transport.getRpcClient().then((c) => c.close()).catch(() => {});
   });
 
+  test(`${key}: viem multicall works through the chain's Multicall3`, async () => {
+    const { address, blockCreated } = chain.contracts.multicall3;
+    const abi = [{ type: 'function', name: 'getChainId', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint256' }] }];
+    const r = await client.multicall({ contracts: [{ address, abi, functionName: 'getChainId' }, { address, abi, functionName: 'getChainId' }] });
+    assert.deepEqual(r.map((x) => x.status), ['success', 'success']);
+    assert.equal(Number(r[0].result), chain.id);
+    assert.ok((await client.getCode({ address, blockNumber: BigInt(blockCreated) })).length > 2, 'code exists at blockCreated');
+  });
+
   test(`${key}: the explorer publishes the same network, RPC list and wallet parameters`, async () => {
     const s = await x.stats();
     assert.equal(s.network.chainId, chain.id);

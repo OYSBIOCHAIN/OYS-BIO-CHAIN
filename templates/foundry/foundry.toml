@@ -1,4 +1,4 @@
-# OysBio Chain: London rules without Shanghai, so contracts are compiled for "paris" (no PUSH0).
+# OysBio Chain: "paris" runs on every OysBio node (https://docs.oys.bio/networks#evm).
 [profile.default]
 src = "src"
 out = "out"

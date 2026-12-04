@@ -51,8 +51,19 @@ const reader = (n) => createPublicClient({ chain: chainOf(n), transport: http(n.
 // the bridge between chains: what it offers, kept for a minute
 let bridgeCache = { info: null, at: 0 };
 
+// Past the auto-lock time the vault is locked here, when it would be used, whether or not the alarm ran.
+const idleTooLong = (l, s) => !!s.vault && Date.now() - (s.touched || 0) > l.autoLock * 60000;
+async function lockIfIdle() {
+  const [l, s] = await Promise.all([local(), session()]);
+  if (idleTooLong(l, s)) await lock();
+}
+
 async function current() {
   const [l, s] = await Promise.all([local(), session()]);
+  if (idleTooLong(l, s)) {
+    await lock();
+    return { l, s: { ...s, vault: null, keyRaw: null }, account: null, address: null };
+  }
   if (!s.vault) return { l, s, account: null, address: null };
   const i = Math.min(l.selected, s.vault.accounts.length - 1);
   const account = signerOf(s.vault, i);
@@ -109,6 +120,17 @@ async function gasFor(n, from, tx) {
   if (tx.gas) return tx.gas;
   const est = await reader(n).estimateGas({ account: from, to: tx.to, value: tx.value, data: tx.data });
   return tx.data && tx.data !== '0x' ? est + (est * GAS_MARGIN_PERCENT) / 100n : est;
+}
+
+// The network the user reviewed in the popup. A connected site may switch the wallet's network at any moment
+// (wallet_switchEthereumChain), so a transfer reviewed on one network could otherwise be signed on another: 0.5 BNB
+// reviewed, 0.5 ETH sent (audit 3 Dec 2026, the popup's own actions; OYS-217 was the same for site requests).
+function reviewedNet(l, args, required) {
+  const n = netOf(l);
+  const want = args && typeof args.network === 'string' ? args.network : '';
+  if (!want && required) throw new Error('Review again: this screen did not say which network it was for. Nothing was sent.');
+  if (want && want !== n.key) throw new Error(`The wallet switched to ${n.name} while you were reviewing. Nothing was sent. Review again on ${n.name}.`);
+  return n;
 }
 
 async function sendFrom(account, n, txIn) {
@@ -334,13 +356,13 @@ const uiActions = {
   async quote(args) {
     const { address, l } = await current();
     if (!address) throw new Error('Unlock the wallet first.');
-    const n = netOf(l);
+    const n = reviewedNet(l, args, false);
     return feeQuote(n, await buildSend(n, address, args), address);
   },
   async send(args) {
     const { account, address, l } = await current();
     if (!account) throw new Error('Unlock the wallet first.');
-    const n = netOf(l);
+    const n = reviewedNet(l, args, true);
     return { hash: await sendFrom(account, n, await buildSend(n, address, args)) };
   },
   // OysBio DeFi: the token list (checked against the built-in contracts), a quote from the router, the swap
@@ -461,12 +483,12 @@ const uiActions = {
   async swapQuote(args) {
     const { address, l } = await current();
     if (!address) throw new Error('Unlock the wallet first.');
-    return quoteSwap(netOf(l), address, args || {});
+    return quoteSwap(reviewedNet(l, args, false), address, args || {});
   },
   async swap(args) {
     const { account, address, l } = await current();
     if (!account) throw new Error('Unlock the wallet first.');
-    const n = netOf(l);
+    const n = reviewedNet(l, args, true);
     // a fresh quote at the moment of sending; the swap must still give at least the minimum the user reviewed
     const q = await quoteSwap(n, address, args || {});
     if (q.impact > MAX_IMPACT) throw new Error('The price impact is above 15%. Swap a smaller amount.');
@@ -568,6 +590,9 @@ const uiActions = {
           l.sites[p.origin] = true;
           await L.set({ sites: l.sites });
           out = { result: p.payload.permissions ? [{ parentCapability: 'eth_accounts' }] : [address] };
+        } else if ((p.kind === 'sign' || p.kind === 'typed') && p.payload.who && p.payload.who !== address.toLowerCase()) {
+          // asked while locked, or the user picked another account since: never sign with an account the site did not name
+          out = E.internal(`This request is for account ${p.payload.who.slice(0, 6)}…${p.payload.who.slice(-4)}, not the account selected now. Nothing was signed.`);
         } else if (p.kind === 'sign') {
           out = { result: await account.signMessage({ message: { raw: p.payload.data } }) };
         } else if (p.kind === 'typed') {
@@ -604,8 +629,8 @@ const uiActions = {
     }
     delete s.pending[id];
     await S.set({ pending: s.pending });
-    chrome.tabs.sendMessage(p.tabId, { type: 'oys-rpc-result', id: p.reqId, ...out }).catch(() => {});
-    if (approve && p.kind === 'connect' && out.result) chrome.tabs.sendMessage(p.tabId, { type: 'oys-event', event: 'accountsChanged', data: null }).catch(() => {});
+    toRequester(p, { type: 'oys-rpc-result', id: p.reqId, ...out });
+    if (approve && p.kind === 'connect' && out.result) toRequester(p, { type: 'oys-event', event: 'accountsChanged', data: null });
     return { error: out.error ? out.error.message : null, result: out.result || null };
   },
   async changePassword({ current: old, next }) {
@@ -648,11 +673,11 @@ const uiActions = {
     if (!address) throw new Error('Unlock the wallet first.');
     return approvals(netOf(l), address, (l.approvals[l.network] || {})[address.toLowerCase()] || []);
   },
-  async revoke({ kind, token, spender }) {
+  async revoke({ kind, token, spender, network }) {
     const { account, l } = await current();
     if (!account) throw new Error('Unlock the wallet first.');
     if (!isAddress(String(token || '')) || !isAddress(String(spender || ''))) throw new Error('Unknown permission.');
-    return { hash: await sendFrom(account, netOf(l), revokeCall({ kind: kind === 'all' ? 'all' : 'token', token, spender })) };
+    return { hash: await sendFrom(account, reviewedNet(l, { network }, true), revokeCall({ kind: kind === 'all' ? 'all' : 'token', token, spender })) };
   },
   async closing() {
     const s = await session();
@@ -669,12 +694,19 @@ const uiActions = {
   },
 };
 
-async function ask(kind, origin, tabId, reqId, payload) {
+// An answer goes to the document that asked, never to whatever page the tab shows by then: a site that opened the
+// real dApp in a window it controls could otherwise navigate that window to itself before the user approves, and
+// receive the dApp's sign-in signature (audit 3 Dec 2026).
+function toRequester(p, msg) {
+  chrome.tabs.sendMessage(p.tabId, msg, p.documentId ? { documentId: p.documentId } : undefined).catch(() => {});
+}
+
+async function ask(kind, origin, tabId, reqId, payload, documentId) {
   const s = await session();
   const mine = Object.values(s.pending).filter((p) => p.origin === origin);
   if (mine.length >= MAX_PENDING_PER_SITE) return E.busy();
   const id = crypto.randomUUID();
-  s.pending[id] = { kind, origin, tabId, reqId, payload, at: Date.now() };
+  s.pending[id] = { kind, origin, tabId, documentId: documentId || null, reqId, payload, at: Date.now() };
   await S.set({ pending: s.pending });
   let open = false;
   if (s.windowId != null) {
@@ -693,16 +725,20 @@ async function ask(kind, origin, tabId, reqId, payload) {
 }
 
 const READ_ONLY = /^(eth|net|web3)_[A-Za-z]+$/;
+// zero-width, direction marks and overrides, isolates, word joiner, byte-order mark
+const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
 const NEVER = new Set(['eth_sign', 'eth_signTransaction', 'eth_signTypedData', 'eth_signTypedData_v1', 'eth_signTypedData_v3', 'eth_coinbase', 'eth_mining', 'eth_getEncryptionPublicKey', 'eth_decrypt']);
 
 async function handleRpc(msg, sender) {
   let origin;
   try {
-    origin = new URL(sender.url).origin;
+    // the browser's own record of the page's origin where it has one (Chrome 80+), else the URL's
+    origin = sender.origin && sender.origin !== 'null' ? sender.origin : new URL(sender.url).origin;
   } catch {
     return E.internal('Unknown page.');
   }
   if (!/^https?:\/\//.test(origin) || !sender.tab) return E.unsupported('this page');
+  if (msg.method === 'oys_hello') return { result: await dropStale(sender) };
   const method = String(msg.method || '');
   const params = Array.isArray(msg.params) ? msg.params : msg.params == null ? [] : [msg.params];
   const { l, address } = await current();
@@ -719,9 +755,9 @@ async function handleRpc(msg, sender) {
       return { result: connected && address ? [address] : [] };
     case 'eth_requestAccounts':
       if (connected && address) return { result: [address] };
-      return ask('connect', origin, tabId, msg.id, {});
+      return ask('connect', origin, tabId, msg.id, {}, sender.documentId);
     case 'wallet_requestPermissions':
-      return ask('connect', origin, tabId, msg.id, { permissions: true });
+      return ask('connect', origin, tabId, msg.id, { permissions: true }, sender.documentId);
     case 'wallet_getPermissions':
       return { result: connected ? [{ parentCapability: 'eth_accounts' }] : [] };
     case 'wallet_revokePermissions':
@@ -736,7 +772,7 @@ async function handleRpc(msg, sender) {
         // a connected site may change the network the wallet is on; any other page asks, and the user decides (audit
         // 1 Dec 2026: no page may switch it silently; 0.7.1: "Add to wallet" buttons of sites that are not connected,
         // such as oys.bio, ended in an error instead of asking, decided 2 Dec 2026). No address is shared by switching.
-        if (!connected) return ask('switchChain', origin, tabId, msg.id, { network: target.key });
+        if (!connected) return ask('switchChain', origin, tabId, msg.id, { network: target.key }, sender.documentId);
         await uiActions.setNetwork({ key: target.key });
         return { result: null };
       }
@@ -747,19 +783,19 @@ async function handleRpc(msg, sender) {
         add = checkCustomNetwork({
           chainId: p0.chainId, name: p0.chainName, rpc: Array.isArray(p0.rpcUrls) ? p0.rpcUrls[0] : '',
           symbol: p0.nativeCurrency && p0.nativeCurrency.symbol, explorer: Array.isArray(p0.blockExplorerUrls) ? p0.blockExplorerUrls[0] || '' : '',
-        });
+        }, { fromSite: true });
         if (p0.nativeCurrency && Number(p0.nativeCurrency.decimals) !== 18) throw new Error('Only networks whose coin has 18 decimals can be added.');
       } catch (e) {
         return E.params(e.message);
       }
-      return ask('addChain', origin, tabId, msg.id, { network: add });
+      return ask('addChain', origin, tabId, msg.id, { network: add }, sender.documentId);
     }
     case 'wallet_watchAsset': {
       if (!connected) return E.unauthorized();
       const w = params[0] && params[0].type ? params[0] : msg.params;
       if (!w || w.type !== 'ERC20' || !w.options) return E.unsupported('assets other than ERC-20 tokens');
       try {
-        return ask('watch', origin, tabId, msg.id, { token: await tokenInfo(n, w.options.address), network: n.key });
+        return ask('watch', origin, tabId, msg.id, { token: await tokenInfo(n, w.options.address), network: n.key }, sender.documentId);
       } catch (e) {
         return E.params(e.message);
       }
@@ -777,13 +813,16 @@ async function handleRpc(msg, sender) {
       const data = isHex(message) ? message : stringToHex(message);
       if (address && isAddress(String(who || '')) && who.toLowerCase() !== address.toLowerCase()) return E.unauthorized();
       let text = null;
+      let hidden = false;
       try {
         const t = hexToString(data);
-        if (/^[\x09\x0a\x0d\x20-\x7e -￿]*$/.test(t)) text = t;
+        // direction overrides and zero-width characters can make a message read differently from what is signed:
+        // they are shown as [U+202E] and the screen says so (audit 3 Dec 2026)
+        if (/^[\x09\x0a\x0d\x20-\x7e -￿]*$/.test(t)) text = t.replace(INVISIBLE, (c) => { hidden = true; return `[U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`; });
       } catch {
         text = null;
       }
-      return ask('sign', origin, tabId, msg.id, { data, text });
+      return ask('sign', origin, tabId, msg.id, { data, text, hidden, who: isAddress(String(who || '')) ? who.toLowerCase() : null }, sender.documentId);
     }
     case 'eth_signTypedData_v4': {
       if (!connected) return E.unauthorized();
@@ -795,7 +834,10 @@ async function handleRpc(msg, sender) {
       }
       if (!typed || !typed.types || !typed.primaryType || !typed.message || !typed.domain) return E.params('The typed data is incomplete.');
       if (typed.domain.chainId != null && Number(typed.domain.chainId) !== n.id) return E.params(`The typed data is for chain ${Number(typed.domain.chainId)}, but the wallet is on ${n.name} (${n.id}).`);
-      return ask('typed', origin, tabId, msg.id, { typed });
+      // the account the site asks to sign with (params[0]) must be this one (audit 3 Dec 2026)
+      const signer = isAddress(String(params[0] || '')) ? String(params[0]).toLowerCase() : null;
+      if (address && signer && signer !== address.toLowerCase()) return E.unauthorized();
+      return ask('typed', origin, tabId, msg.id, { typed, who: signer }, sender.documentId);
     }
     case 'eth_sendTransaction': {
       if (!connected) return E.unauthorized();
@@ -812,7 +854,7 @@ async function handleRpc(msg, sender) {
       // the request keeps the network it was made on: it is shown and sent there, or not at all (seventh audit pass,
       // 1 Dec 2026, OYS-217: a connected site could switch the wallet to another chain while the confirmation was open,
       // and the transaction went out on that chain)
-      return ask('tx', origin, tabId, msg.id, { tx: params[0], network: n.key });
+      return ask('tx', origin, tabId, msg.id, { tx: params[0], network: n.key }, sender.documentId);
     }
     default:
       if (NEVER.has(method) || !READ_ONLY.test(method)) return E.unsupported(method);
@@ -833,7 +875,9 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
       respond({ error: 'Not allowed.' });
       return false;
     }
-    touch()
+    // the lock time is checked before opening the popup counts as activity
+    lockIfIdle()
+      .then(touch)
       .then(() => fn(msg.args || {}))
       .then((r) => respond({ ok: true, ...r }))
       .catch((e) => respond({ error: e.shortMessage || e.message || 'Something went wrong.' }));
@@ -851,13 +895,35 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 chrome.windows.onRemoved.addListener(async (id) => {
   const s = await session();
   if (s.windowId !== id) return;
-  for (const p of Object.values(s.pending)) chrome.tabs.sendMessage(p.tabId, { type: 'oys-rpc-result', id: p.reqId, ...E.rejected() }).catch(() => {});
+  for (const p of Object.values(s.pending)) toRequester(p, { type: 'oys-rpc-result', id: p.reqId, ...E.rejected() });
   await S.set({ windowId: null, pending: {} });
 });
 
-chrome.alarms.create('oys-autolock', { periodInMinutes: 1 });
+// A new page in a tab (the content script says hello at every page load): requests of the page that was there before
+// are dropped, so the user is never asked to approve for a page that is gone (audit 3 Dec 2026).
+async function dropStale(sender) {
+  if (!sender.tab || !sender.documentId) return 0;
+  const s = await session();
+  const stale = Object.entries(s.pending).filter(([, p]) => p.tabId === sender.tab.id && p.documentId && p.documentId !== sender.documentId);
+  if (!stale.length) return 0;
+  for (const [k] of stale) delete s.pending[k];
+  await S.set({ pending: s.pending });
+  return stale.length;
+}
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+  const s = await session();
+  const gone = Object.keys(s.pending).filter((k) => s.pending[k].tabId === tabId);
+  if (!gone.length) return;
+  for (const k of gone) delete s.pending[k];
+  await S.set({ pending: s.pending });
+});
+
+// created once: creating it again at every service-worker start would reset its timer, and a page that wakes the
+// worker more often than once a minute would keep it from ever firing
+chrome.alarms.get('oys-autolock').then((a) => { if (!a) chrome.alarms.create('oys-autolock', { periodInMinutes: 1 }); });
 chrome.alarms.onAlarm.addListener(async (a) => {
   if (a.name !== 'oys-autolock') return;
   const s = await session();
-  if (s.vault && Date.now() - s.touched > (await local()).autoLock * 60000 && !Object.keys(s.pending).length) await lock();
+  // waiting site requests do not keep the wallet open (any page can make one); approving them asks for the password
+  if (idleTooLong(await local(), s)) await lock();
 });

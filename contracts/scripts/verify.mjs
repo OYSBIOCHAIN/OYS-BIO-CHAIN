@@ -38,7 +38,7 @@ console.log(`signed in to ${base} as ${account.address}`);
 const reg = readRegistry(net);
 const jobs = [];
 if (reg.contracts.OysBioMultiSender && (!reg.contracts.OysBioMultiSender.verified || a.has('again'))) jobs.push(['OysBioMultiSender', reg.contracts.OysBioMultiSender, 'src/OysBioMultiSender.sol:OysBioMultiSender', artifact('OysBioMultiSender').standardJsonInput]);
-for (const n of ['OysBioMultiSenderV2', 'OysBioTimelock', 'OysBioMining', 'OysBioBoosterShop', 'OysBioValidatorStaking', 'OysBioHolderStaking', 'OysBioNFTMarket']) {
+for (const n of ['OysBioMultiSenderV2', 'OysBioTimelock', 'OysBioMining', 'OysBioBoosterShop', 'OysBioValidatorStaking', 'OysBioHolderStaking', 'OysBioNFTMarket', 'OysBioFeeVault']) {
   const e = reg.contracts[n];
   if (e && (!e.verified || a.has('again'))) jobs.push([n, e, `src/${n}.sol:${n}`, artifact(n).standardJsonInput, artifact(n).compiler.version]);
 }

@@ -18,7 +18,7 @@ curl -s -H "X-API-Key: <your key>" {{API}}/stats
 
 | Endpoint | Returns |
 |---|---|
-| `GET /stats` | Network (name, chain ID, symbol, public RPC URLs, block period), head block, average block time, base fee and gas price (wei), pending transactions, totals, burned fees, current validators |
+| `GET /stats` | Network (name, chain ID, symbol, public RPC URLs, block period), head block, average block time, base fee and gas price (wei), pending transactions, totals, burned fees (none from the fee vault block on), current validators |
 | `GET /health` | `ok`, `degraded` (chain running on the fallback rule), head, indexed block, Safe head, validators active / required, seconds since the last block. HTTP 503 when unhealthy; `?strict=1` also fails when degraded |
 | `GET /status` | Network status as on the explorer's [Network status](https://explorer.oys.bio/status) page, every value measured: head (height, age, index lag), block time and TPS over the last 100 blocks and 24 hours, validators (active, last sealed block), peer count of the explorer's node, latency (explorer to node, new-block arrival, public RPC round trip), Safe block and how far it trails, reorganisations recorded by the explorer (last 24 h, 7 d, recent list), and each public RPC endpoint's availability from the explorer's 60-second probes. A value that cannot be measured is `null` |
 | `GET /governance` | Governance as on the explorer's [Governance](https://explorer.oys.bio/governance) page (company multisig + 48-hour timelock): every timelock operation with its calls in plain words, status (`queued`, `ready`, `executed`, `cancelled`), ready time and the Safe owners who signed it (recovered from the signatures on chain); voting history of the governance and guardian Safes; proposals still collecting signatures; timelock delay and role holders; pausable contracts with their pause state and history; treasury balances |
@@ -37,7 +37,7 @@ curl -s -H "X-API-Key: <your key>" {{API}}/stats
 | `GET /block/{number or hash}` | One block with its transactions and receipts summary |
 | `GET /txs?page=1` | Latest transactions (25 per page, `total`) |
 | `GET /pending` | Transactions in the RPC node's pool |
-| `GET /tx/{hash}` | Status, block, **`finality`** (`safe`, `safeHead`), from, to, value, fee, burned fee, gas, fees per gas, nonce, input and decoded input (verified contracts), token transfers, logs, internal transactions |
+| `GET /tx/{hash}` | Status, block, **`finality`** (`safe`, `safeHead`), from, to, value, fee, burned fee (`"0"` from the fee vault block on: the whole fee goes to the fee vault), gas, fees per gas, nonce, input and decoded input (verified contracts), token transfers, logs, internal transactions |
 
 ```json
 {
@@ -195,19 +195,21 @@ Test funds only: one OysBio validator per chain signs, so the testnet bridge is 
 
 ## OysBio Intents (testnet)
 
-OysBio Intents works like NEAR Intents and its 1Click API: ask for a quote, send the tokens to the deposit address that comes with it, and follow its status. The deposit address is a contract made from the quote's terms (CREATE2 of the factory), known before it exists. It can only swap what it receives at or above `minAmountOut` and deliver as the terms say, or send everything to `refundTo` after `deadline`, so check the terms and the address before you send.
+OysBio Intents works like NEAR Intents and its 1Click API: ask for a quote, send the tokens to the deposit address that comes with it, and follow its status. Since 30 November 2026 it runs in router mode. The deposit address is a contract made from the quote's terms (CREATE2 of `OysBioRouterDeposits`), known before it exists. It can only swap what it receives through the OysBio DeFi pools at or above `minAmountOut` and deliver as the terms say, in one transaction, or send everything to `refundTo` after `deadline`, so check the terms and the address before you send. Nobody holds an inventory: the price is the pools' price when the deposit is executed, and `spreadBps` is 0.
 
 | Contract | OysBio testnet (69798) |
 |---|---|
-| Settlement ledger `OysBioIntents` | `0x6d46e0a38282fa3051221d63fd9216891cf17ea1` |
-| Deposit addresses `OysBioIntentDeposits` | `0x9f6800c77850b4b4454d4dae5568ceb006311aa5` |
+| Deposit addresses `OysBioRouterDeposits` (live) | `0x4d07DeE542ff60B877c2A182aD5f0252F4D3392e` |
+| OysBio DeFi router the deposit addresses swap through | `0xE685e20e8565891F4Dd34823c32005dF10E7B945` |
+| Retired: ledger `OysBioIntents` (solver mode, until 30 November 2026) | `0x6d46E0A38282fa3051221D63fD9216891cf17EA1` |
+| Retired: deposit addresses `OysBioIntentDeposits` (solver mode, until 30 November 2026) | `0x9F6800C77850b4b4454D4dae5568cEB006311aA5` |
 
 | Endpoint | Returns |
 |---|---|
-| `GET /intents` | `enabled`, `verifier`, `deposits`, `solver`, `solverGas`, `tokens` (`address` or `native`, `symbol`, `decimals`, `bridged`, the solver's `inventory`), `actions`, `bridge` (`route`, `destination`, `name`), `privacy` (`entrypoint`, `pool`, `minimumDeposit`), `spreadBps`, `quoteTtlSec`, `counts` |
+| `GET /intents` | `enabled`, `mode` (`router`), `deposits`, `router`, `wrappedNative`, `verifier` (`null` in router mode), `solver` (the OysBio key that executes deposits) and `solverGas`, `tokens` (`address` or `native`, `symbol`, `decimals`, `bridged`; `inventory` is `null` in router mode), `actions`, `bridge` (`route`, `destination`, `name`), `privacy` (`entrypoint`, `pool`, `minimumDeposit`), `spreadBps` (0), `quoteTtlSec`, `minValue`, `counts` |
 | `POST /intents/quote` | Body `tokenIn`, `amountIn` (smallest unit), `tokenOut` (`native` for the coin), `action`, `recipient`, `refundTo`, `precommitment`, `slippageBps` (0 to 500, default 100), `dry`. Returns `quoteId`, `depositAddress`, `terms`, `amountOut`, `minAmountOut`, `path`, `deadline`, `timeEstimate`. At most 30 per minute per IP |
 | `GET /intents/status?depositAddress=` | `status`, `step`, `received`, `reason`, `terms`, `txs` (`deposit`, `execute`, `refund`, `delivered`), `messageId` for a bridge transfer |
-| `POST /intents/deposit-tx` | Body `depositAddress`, `txHash`, `chain` (`oysbio` or `remote`). Optional: the solver also finds deposits by itself |
+| `POST /intents/deposit-tx` | Body `depositAddress`, `txHash`, `chain` (`oysbio` or `remote`). Optional: OysBio also finds deposits by itself |
 
 `action` is `pay` (deliver `tokenOut` to `recipient` on this chain), `bridge` (`tokenOut` must be the bridge route, `recipient` is the address on Sepolia) or `shield` (`tokenOut` is `native`; deposit into the privacy pool with `precommitment`, a privacy pool precommitment below the BN254 field). The status goes `PENDING_DEPOSIT`, `KNOWN_DEPOSIT_TX`, `PROCESSING` (with `step: "bridging"` while a bridge transfer is on its way), then `SUCCESS`; `INCOMPLETE_DEPOSIT` while less than `amountIn` has arrived; `REFUNDED` after the deadline with funds, `EXPIRED` without. A dry quote (`dry: true`) is a price only, with no deposit address to use.
 
@@ -217,11 +219,11 @@ const q = await (await fetch('{{API}}/intents/quote', {
   body: JSON.stringify({ tokenIn: '<tUSDC address>', amountIn: '3000000', tokenOut: 'native', action: 'pay', recipient: '0x…', refundTo: '0x…' }),
 })).json();
 // before sending: q.terms are what you asked for, and the factory computes the same address for them
-// (call addressOf(terms) on 0x9f6800c77850b4b4454d4dae5568ceb006311aa5 through a node you trust)
+// (call addressOf(terms) on OysBioRouterDeposits 0x4d07DeE542ff60B877c2A182aD5f0252F4D3392e through a node you trust)
 // then transfer exactly 3 tUSDC to q.depositAddress and poll {{API}}/intents/status?depositAddress=…
 ```
 
-The solver is run by OysBio from its own inventory and prices from the OysBio DeFi pools less `spreadBps`; it cannot change where a deposit goes. Test funds only; `enabled: false` on the mainnet.
+An OysBio key executes each deposit address and pays its gas. It chooses only the pool path; the contract refuses less than `minAmountOut`, so it cannot lower the price floor or change where a deposit goes. A quote made under the retired solver-mode contracts is only refunded after its deadline. Test funds only; `enabled: false` on the mainnet.
 
 ## Live updates
 

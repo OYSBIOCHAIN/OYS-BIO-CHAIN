@@ -47,6 +47,15 @@ test('chain definitions: ids, one public RPC per network (no rpc2), WebSocket, e
   assert.deepEqual(EVM_VERSIONS, ['paris', 'shanghai', 'cancun']);
 });
 
+test('chain definitions: Multicall3 at the canonical address, so viem multicall works (deployed 3 Dec 2026)', () => {
+  assert.deepEqual(oysbio.contracts.multicall3, { address: '0xcA11bde05977b3631167028862bE2a173976CA11', blockCreated: 192873 });
+  assert.deepEqual(oysbioTestnet.contracts.multicall3, { address: '0xcA11bde05977b3631167028862bE2a173976CA11', blockCreated: 298343 });
+  const own = oysbioChain('testnet', { rpcUrl: 'http://127.0.0.1:8545' });
+  assert.equal(own.contracts.multicall3.address, '0xcA11bde05977b3631167028862bE2a173976CA11');
+  own.contracts.multicall3.blockCreated = 1;
+  assert.equal(NETWORKS.testnet.multicall3.blockCreated, 298343, 'a chain object does not share the table entry');
+});
+
 test('networkOf: by name, id or chain; anything else refused', () => {
   assert.equal(networkOf('mainnet').id, 69797);
   assert.equal(networkOf(69798).key, 'testnet');
@@ -80,6 +89,15 @@ test('wallet parameters: https explorers only (MetaMask rule), icons only over h
   assert.equal(addChainParams(oysbioChain('testnet', { explorerUrl: 'http://127.0.0.1:4000' })).blockExplorerUrls, undefined, 'http explorer left out');
   assert.deepEqual(addChainParams(oysbio, { iconUrls: ['https://oys.bio/logo.png'] }).iconUrls, ['https://oys.bio/logo.png']);
   assert.equal(addChainParams(oysbio, { iconUrls: ['http://oys.bio/logo.png'] }).iconUrls, undefined);
+});
+
+test('wallet parameters from a chain held in a Proxy (Vue ref/reactive) are plain and survive structured clone (audit 3 Dec 2026)', () => {
+  const deep = (o) => (o && typeof o === 'object' ? new Proxy(Array.isArray(o) ? o.map(deep) : Object.fromEntries(Object.entries(o).map(([k, v]) => [k, deep(v)])), {}) : o);
+  const p = addChainParams(deep(oysbioTestnet), { iconUrls: deep(['https://oys.bio/logo.png']) });
+  // what MetaMask's inpage provider does with every request: window.postMessage, i.e. structured clone
+  const copy = structuredClone(p);
+  assert.deepEqual(copy, addChainParams(oysbioTestnet, { iconUrls: ['https://oys.bio/logo.png'] }));
+  assert.throws(() => structuredClone(deep({ a: [1] })), /could not be cloned/, 'the Proxy itself is refused, so the test would catch a regression');
 });
 
 function fakeWallet(script) {

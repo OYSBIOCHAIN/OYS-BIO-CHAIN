@@ -52,6 +52,7 @@ export function build() {
     [['src/OysBioGrantVesting.sol'], ['OysBioGrantVesting']],
     [['test/mocks/GrantVestingMocks.sol'], ['ForceSend', 'RejectingGrantor']],
     [['src/OysBioMultiSenderV2.sol'], ['OysBioMultiSenderV2']],
+    [['src/OysBioFeeVault.sol'], ['OysBioFeeVault']],
     [['src/OysBioTimelock.sol'], ['OysBioTimelock']],
     [['src/OysBioClaim.sol'], ['OysBioClaim']],
     [['src/OysBioMining.sol'], ['OysBioMining']],

@@ -7,5 +7,8 @@
   "dependencies": {
     "@oysbio/sdk": "file:../../sdk",
     "viem": "2.57.16"
+  },
+  "overrides": {
+    "ws": "8.23.1"
   }
 }

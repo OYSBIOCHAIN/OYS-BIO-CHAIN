@@ -775,12 +775,15 @@ const screens = {
       yes = 'Switch network';
     } else if (p.kind === 'sign') {
       title = 'Sign this message?';
-      body = `<pre class="msg">${esc(p.payload.text != null ? p.payload.text : p.payload.data)}</pre><p class="muted small">Signing costs nothing. Only sign messages you understand.</p>`;
+      const hash = p.payload.text == null && /^0x[0-9a-fA-F]{64}$/.test(p.payload.data);
+      body = `<dl class="card kv"><dt>Account</dt><dd>${esc(a.name)} <span class="mono">${esc(short(a.address))}</span></dd></dl><pre class="msg">${esc(p.payload.text != null ? p.payload.text : p.payload.data)}</pre>${p.payload.hidden ? '<div class="note warn">This message contains invisible characters that change how text reads (shown above as [U+…]). Do not sign it unless you know why they are there.</div>' : ''}${hash ? '<div class="note bad">This is a 32-byte value, not readable text. It may be the hash of an order or a transaction: signing it can approve something you cannot see here.</div>' : ''}<p class="muted small">Signing costs nothing. Only sign messages you understand.</p>`;
       yes = 'Sign';
     } else if (p.kind === 'typed') {
       const t = p.payload.typed;
       title = 'Sign this data?';
-      body = `<dl class="card kv"><dt>Type</dt><dd>${esc(t.primaryType)}</dd><dt>App</dt><dd>${esc((t.domain && t.domain.name) || '—')}</dd>${t.domain && t.domain.verifyingContract ? `<dt>Contract</dt><dd class="mono">${esc(t.domain.verifyingContract)}</dd>` : ''}</dl><pre class="msg">${esc(JSON.stringify(t.message, null, 2))}</pre><div class="note warn">A signature like this can authorise a contract to act for you. Sign only if you trust this site.</div>`;
+      const cid = t.domain && t.domain.chainId != null ? Number(t.domain.chainId) : null;
+      const cnet = cid != null ? st.networks.find((x) => Number(x.id) === cid) : null;
+      body = `<dl class="card kv"><dt>Account</dt><dd>${esc(a.name)} <span class="mono">${esc(short(a.address))}</span></dd><dt>Type</dt><dd>${esc(t.primaryType)}</dd><dt>App</dt><dd>${esc((t.domain && t.domain.name) || '—')}</dd>${cid != null ? `<dt>Chain</dt><dd>${esc(cnet ? cnet.name : 'Chain ' + cid)}</dd>` : ''}${t.domain && t.domain.verifyingContract ? `<dt>Contract</dt><dd class="mono">${esc(t.domain.verifyingContract)}</dd>` : ''}</dl>${permitHtml(t)}<pre class="msg">${esc(JSON.stringify(t.message, null, 2))}</pre><div class="note warn">A signature like this can authorise a contract to act for you. Sign only if you trust this site.</div>`;
       yes = 'Sign';
     } else {
       const t = p.payload.tx || {};
@@ -794,10 +797,26 @@ const screens = {
       <div class="on-band head"><div><p class="muted small">Request from</p><div class="origin"><span class="fi">${ic('globe')}</span>${esc(p.origin.replace(/^https?:\/\//, ''))}</div></div></div>
       <h1 class="ask">${title}</h1>${movedNote}${body}${noteHtml()}${more}
       <div class="spacer"></div>
-      <div class="row"><button class="btn ghost" data-act="resolve" data-id="${esc(p.id)}" data-approve="0" type="button"${busy ? ' disabled' : ''}>Reject</button><button class="btn" data-act="resolve" data-id="${esc(p.id)}" data-approve="1" type="button"${busy || moved ? ' disabled' : ''}>${yes}</button></div>
+      <div class="row"><button class="btn ghost" data-act="resolve" data-id="${esc(p.id)}" data-approve="0" type="button"${busy ? ' disabled' : ''}>Reject</button><button class="btn" data-act="resolve" data-id="${esc(p.id)}" data-approve="1" data-hold="1" type="button" disabled>${yes}</button></div>
     </div>`;
   },
 };
+
+// Permit (EIP-2612), Permit2 and Seaport messages in words: who may take which token, how much, until when
+function permitHtml(t) {
+  const m = t.message || {};
+  const big = (v) => { try { return BigInt(v); } catch { return null; } };
+  const amt = (v) => { const x = big(v); if (x == null) return esc(String(v)); return x >= 2n ** 160n - 1n ? '<b>an unlimited amount</b>' : `<b>${esc(x.toString())}</b> (smallest units)`; };
+  const when = (v) => { const x = Number(v); if (!Number.isFinite(x) || x <= 0) return 'no end date'; if (x > 1e11) return 'no end date'; return esc(new Date(x * 1000).toISOString().slice(0, 16).replace('T', ' ')) + ' UTC'; };
+  const who = (v) => `<span class="mono">${esc(short(String(v || '')))}</span>`;
+  let lines = [];
+  if (t.primaryType === 'Permit' && m.spender != null) lines = [`Lets ${who(m.spender)} spend ${amt(m.value)} of the token at ${who(t.domain && t.domain.verifyingContract)}, until ${when(m.deadline)}.`];
+  else if (t.primaryType === 'PermitSingle' && m.details) lines = [`Permit2: lets ${who(m.spender)} take ${amt(m.details.amount)} of ${who(m.details.token)}, allowance until ${when(m.details.expiration)}, signature valid until ${when(m.sigDeadline)}.`];
+  else if (t.primaryType === 'PermitBatch' && Array.isArray(m.details)) lines = m.details.slice(0, 6).map((d) => `Permit2: lets ${who(m.spender)} take ${amt(d.amount)} of ${who(d.token)} until ${when(d.expiration)}.`);
+  else if (/PermitTransferFrom$/.test(t.primaryType) && m.permitted) lines = [].concat(m.permitted).slice(0, 6).map((x) => `Permit2: lets ${who(m.spender)} move ${amt(x.amount)} of ${who(x.token)} once, until ${when(m.deadline)}.`);
+  else if (t.primaryType === 'OrderComponents' && Array.isArray(m.offer)) lines = [`Seaport order: you offer ${m.offer.length} item(s) and receive ${(m.consideration || []).length} payment(s), valid until ${when(m.endTime)}.`];
+  return lines.length ? `<div class="note bad">${lines.join('<br>')}</div>` : '';
+}
 
 function brBalHtml(bal) {
   if (bal && bal.balance != null) return `Balance ${esc(units(bal.balance, bal.decimals, 6))} ${esc(bal.symbol)} on ${esc(bal.network)} · <button class="link" data-act="bmax" type="button">Max</button>`;
@@ -912,7 +931,10 @@ async function render() {
     view.bjobsLoading = true;
     call('bridgeJobs').then((r) => { if (view.name === 'bridge') { view.bjobs = r.jobs; const el = document.getElementById('br-jobs'); if (el) el.innerHTML = brJobsHtml(r.jobs); } }).catch(() => {});
   }
-  if (name === 'approvals' && !view.approvals) call('approvals').then((r) => { if (view.name === 'approvals') { view.approvals = r; render(); } }).catch(fail);
+  if (name === 'approvals' && !view.approvals) {
+    const net = st && st.network ? st.network.key : '';
+    call('approvals').then((r) => { if (view.name === 'approvals') { view.approvals = { ...r, net }; render(); } }).catch(fail);
+  }
   if (name === 'settings') tick();
   if (name === 'accounts') { const on = app.querySelector('.tag.lime'); if (on) on.closest('.item').scrollIntoView({ block: 'nearest' }); }
   if (name === 'nft' && view.nft) loadMedia([view.nft]);
@@ -1090,7 +1112,7 @@ app.addEventListener('click', async (e) => {
     if (act === 'revoke') {
       const p = view.approvals.list[Number(b.dataset.index)];
       busy = true;
-      const r = await call('revoke', { kind: p.kind, token: p.token, spender: p.spender });
+      const r = await call('revoke', { kind: p.kind, token: p.token, spender: p.spender, network: view.approvals.net || st.network.key });
       busy = false;
       view.approvals.list.splice(Number(b.dataset.index), 1);
       note = { kind: 'ok', text: `Permission removed. Transaction ${short(r.hash)}` };
@@ -1098,6 +1120,7 @@ app.addEventListener('click', async (e) => {
     }
     if (act === 'remove-token') { await call('removeToken', { address: b.dataset.address }); pf = null; await render(); return loadAssets(true); }
     if (act === 'resolve') {
+      if (b.dataset.approve === '1' && (b.dataset.id !== heldId || Date.now() - heldAt < 1000)) return;
       busy = true;
       await render();
       const r = await call('resolve', { id: b.dataset.id, approve: b.dataset.approve === '1' });
@@ -1110,6 +1133,25 @@ app.addEventListener('click', async (e) => {
     return fail(err);
   }
 });
+
+// Confirm on a request that just appeared, or in a window that just got focus, is off for one second: a double
+// click on the previous request (or on a page under the window) cannot confirm this one (audit 3 Dec 2026)
+let heldId = null;
+let heldAt = 0;
+function holdConfirm(reset) {
+  const b = document.querySelector('[data-hold="1"]');
+  if (!b) return;
+  if (reset || b.dataset.id !== heldId) { heldId = b.dataset.id; heldAt = Date.now(); }
+  b.disabled = true;
+  const left = Math.max(0, 1000 - (Date.now() - heldAt));
+  setTimeout(() => {
+    const x = document.querySelector('[data-hold="1"]');
+    if (x && x.dataset.id === heldId && !busy && !document.getElementById('moved') && Date.now() - heldAt >= 1000) x.disabled = false;
+    else if (x && x.dataset.id === heldId && !busy && !document.getElementById('moved')) holdConfirm(false);
+  }, left + 20);
+}
+new MutationObserver(() => holdConfirm(false)).observe(app, { childList: true, subtree: true });
+window.addEventListener('focus', () => holdConfirm(true));
 
 app.addEventListener('input', (e) => {
   if (netSheet && e.target && e.target.id === 'net-q') { netSheet.q = e.target.value; netSheet.menu = null; return paintNets(); }
@@ -1327,21 +1369,21 @@ app.addEventListener('submit', async (e) => {
         }
       }
       case 'swap': {
-        const args = { fromToken: v.from || undefined, toToken: v.to || undefined, amount: v.amount, slippageBps: 50 };
-        const same3 = view.q && (view.from || '') === (v.from || '') && (view.to || '') === (v.to || '') && view.amount === v.amount;
+        const args = { fromToken: v.from || undefined, toToken: v.to || undefined, amount: v.amount, slippageBps: 50, network: st.network.key };
+        const same3 = view.q && view.net === st.network.key && (view.from || '') === (v.from || '') && (view.to || '') === (v.to || '') && view.amount === v.amount;
         if (!same3) {
           busy = true;
           const btn = f.querySelector('button[type="submit"]');
           if (btn) { btn.disabled = true; btn.textContent = 'Asking the router…'; }
           const q = await call('swapQuote', args);
           busy = false;
-          view = { ...view, from: v.from || '', to: v.to || '', amount: v.amount, q };
+          view = { ...view, from: v.from || '', to: v.to || '', amount: v.amount, q, net: args.network };
           note = null;
           return render();
         }
         busy = true;
         await render();
-        const r = await call('swap', { ...args, minOut: view.q.minOut });
+        const r = await call('swap', { ...args, network: view.net, minOut: view.q.minOut });
         busy = false;
         pf = null; feed = null;
         tab = 'activity';
@@ -1353,16 +1395,17 @@ app.addEventListener('submit', async (e) => {
       case 'send-nft': {
         const nft = f.dataset.form === 'send-nft';
         const multi = nft && view.nft.kind === 'ERC-1155';
-        const args = nft ? { to: v.to, nft: view.nft.token, tokenId: view.nft.tokenId, kind: view.nft.kind, amount: multi ? v.amount : undefined } : { to: v.to, amount: v.amount, token: v.asset || undefined };
-        if (!view.quote || view.to !== v.to || ((!nft || multi) && view.amount !== v.amount) || (!nft && (view.asset || '') !== (v.asset || ''))) {
+        const args = nft ? { to: v.to, nft: view.nft.token, tokenId: view.nft.tokenId, kind: view.nft.kind, amount: multi ? v.amount : undefined, network: st.network.key } : { to: v.to, amount: v.amount, token: v.asset || undefined, network: st.network.key };
+        if (!view.quote || view.net !== st.network.key || view.to !== v.to || ((!nft || multi) && view.amount !== v.amount) || (!nft && (view.asset || '') !== (v.asset || ''))) {
           const quote = await call('quote', args);
-          view = { ...view, to: v.to, amount: v.amount, asset: v.asset || '', quote };
+          view = { ...view, to: v.to, amount: v.amount, asset: v.asset || '', quote, net: args.network };
           note = null;
           return render();
         }
         busy = true;
         await render();
-        const r = await call('send', args);
+        // signed only on the network of the review: the wallet refuses if a site switched it since
+        const r = await call('send', { ...args, network: view.net });
         busy = false;
         pf = null; feed = null;
         tab = 'activity';
@@ -1380,6 +1423,24 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'session' && changes.pending && !busy) render().catch(() => {});
   // a site switched the network while a confirmation is open: draw it again, so it says so (OYS-217)
   else if (area === 'local' && changes.network && !busy && app.dataset.screen === 'approve') render().catch(() => {});
+  // ... or anywhere else in the wallet (a connected site may switch it at any time): drop what was reviewed for the
+  // old network and draw the screen again for the new one, so the network shown is always the one used (audit 3 Dec
+  // 2026). The recipient and amount typed on Send stay; tokens picked for the old network do not.
+  else if (area === 'local' && changes.network && !busy && view && app.dataset.screen !== 'approve') {
+    const was = view.quote || view.q;
+    const form = document.querySelector('form[data-form="send"], form[data-form="swap"]');
+    if (form) {
+      const fd = new FormData(form);
+      if (form.dataset.form === 'send' && typeof fd.get('to') === 'string') view = { ...view, to: fd.get('to') };
+      if (typeof fd.get('amount') === 'string') view = { ...view, amount: fd.get('amount') };
+    }
+    view = { ...view, quote: null, q: null, net: null, approvals: null, asset: '', from: '', ...(view.name === 'swap' ? { to: '' } : {}) };
+    // an NFT or a token being added belongs to the old network: back to the home screen, as when the user switches
+    if (['nft', 'addToken'].includes(view.name)) view = { name: 'home' };
+    if (was) note = { kind: 'bad', text: 'The network changed while you were reviewing. Check the network and review again.' };
+    if (view.name === 'approvals') go('approvals').catch(() => {});
+    else render().catch(() => {});
+  }
 });
 
 render().catch(fail);

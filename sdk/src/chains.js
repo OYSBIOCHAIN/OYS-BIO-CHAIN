@@ -6,11 +6,13 @@ export const NETWORKS = {
     id: 69797, name: 'OysBio Chain', symbol: 'OYS', currencyName: 'OysBio', testnet: false,
     rpcUrl: 'https://rpc.oys.bio', rpcUrls: ['https://rpc.oys.bio'], wsUrl: 'wss://rpc.oys.bio/ws',
     explorerUrl: 'https://explorer.oys.bio', explorerPath: '',
+    multicall3: { address: '0xcA11bde05977b3631167028862bE2a173976CA11', blockCreated: 192873 },
   },
   testnet: {
     id: 69798, name: 'OysBio Chain Testnet', symbol: 'tOYS', currencyName: 'OysBio Test', testnet: true,
     rpcUrl: 'https://testnet-rpc.oys.bio', rpcUrls: ['https://testnet-rpc.oys.bio'], wsUrl: 'wss://testnet-rpc.oys.bio/ws',
     explorerUrl: 'https://explorer-testnet.oys.bio', explorerPath: '/testnet',
+    multicall3: { address: '0xcA11bde05977b3631167028862bE2a173976CA11', blockCreated: 298343 },
   },
 };
 
@@ -55,6 +57,9 @@ export function oysbioChain(network, opts = {}) {
     nativeCurrency: { name: n.currencyName, symbol: n.symbol, decimals: 18 },
     rpcUrls: { default: { http: opts.rpcUrl ? [opts.rpcUrl] : n.rpcUrls, ...(opts.wsUrl || !opts.rpcUrl ? { webSocket: [opts.wsUrl || n.wsUrl] } : {}) } },
     blockExplorers: { default: { name: n.testnet ? 'OysBio Testnet Explorer' : 'OysBio Explorer', url: explorer, apiUrl: `${explorer}/api` } },
+    // Multicall3 at its canonical address (deployed 3 December 2026 with the same code as on Ethereum): viem's
+    // client.multicall() and batched reads work without extra settings.
+    contracts: { multicall3: { ...n.multicall3 } },
     testnet: n.testnet,
   });
 }

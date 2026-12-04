@@ -154,6 +154,43 @@ try {
   const onBase = await dapp.ev(`window.oysbio.request({ method: 'eth_chainId' })`);
   await dapp.ev(`window.oysbio.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x110a6' }] })`);
   check('a connected site can switch the wallet to Base and back to OysBio Testnet', onBase === '0x2105' && (await call('state')).network.key === 'testnet', onBase);
+  // Audit 3 Dec 2026: the wallet's own Send, Swap and Revoke are bound to the network the user reviewed. A connected site
+  // switches the wallet to Base between the review and "Send": nothing is signed, and the wallet says why.
+  const rq = await call('quote', { network: 'testnet', to: address, amount: '0.001' });
+  await dapp.ev(`window.oysbio.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2105' }] })`);
+  const sneaky = await call('send', { network: 'testnet', to: address, amount: '0.001' });
+  const sneakySwap = await call('swap', { network: 'testnet', toToken: '0x8c26420DC686bd3cc5fc721cf681A7D67E61Cc68', amount: '0.001' });
+  const netThen = (await call('state')).network.key;
+  await dapp.ev(`window.oysbio.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x110a6' }] })`);
+  check('Send reviewed on the testnet is refused once a site switched the wallet to Base: nothing is signed', rq.maxFee !== undefined && netThen === 'base' && /switched to/.test(sneaky.error || '') && !sneaky.hash && /switched to/.test(sneakySwap.error || '') && !sneakySwap.hash, sneaky.error || sneaky.hash);
+  check('Send, Swap and Revoke without the reviewed network are refused', [await call('send', { to: address, amount: '0.001' }), await call('swap', { toToken: '0x8c26420DC686bd3cc5fc721cf681A7D67E61Cc68', amount: '0.001' }), await call('revoke', { kind: 'token', token: address, spender: address })].every((r) => /did not say which network/.test(r.error || '')));
+  // the same in the popup, clicked like a user: Review, a site switches the wallet to Base, the review is dropped and
+  // the popup says so; back on the testnet, Review and Send now send (audit 3 Dec 2026)
+  {
+    await ui.ev('location.reload()'); await sleep(2000);
+    await tap('[data-act="send-asset"]');
+    await tap('form[data-form="send"]', 15000, false);
+    await ui.ev(`(() => { document.getElementById('to').value = '${address}'; document.getElementById('am').value = '0.001'; return true; })()`);
+    const submitSend = () => ui.ev(`(() => { const b = document.querySelector('form[data-form="send"] button[type="submit"]'); if (!b || b.disabled) return false; b.click(); return true; })()`);
+    const waitUi = (expr, ms = 20000) => ui.ev(`new Promise((res) => { const end = Date.now() + ${ms}; const t = () => { let ok = false; try { ok = ${expr}; } catch {} if (ok) res(true); else if (Date.now() > end) res(false); else setTimeout(t, 250); }; t(); })`);
+    await submitSend();
+    const reviewed = await waitUi(`/Send now/.test(document.querySelector('form[data-form="send"] button[type="submit"]')?.textContent || '')`);
+    await dapp.ev(`window.oysbio.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2105' }] })`);
+    const dropped = await waitUi(`/network changed while you were reviewing/.test(document.querySelector('.note.bad')?.textContent || '') && /Review/.test(document.querySelector('form[data-form="send"] button[type="submit"]')?.textContent || '') && !/Send now/.test(document.querySelector('form[data-form="send"] button[type="submit"]')?.textContent || '')`);
+    check('popup Send: a site switching the network during the review drops the review and says so', reviewed && dropped);
+    await dapp.ev(`window.oysbio.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x110a6' }] })`);
+    await sleep(800);
+    const n0 = await chain.getTransactionCount({ address, blockTag: 'pending' });
+    // back on the testnet the screen is still Send (to and amount kept): Review, then Send now
+    await ui.ev(`(() => { const t = document.getElementById('to'); const a = document.getElementById('am'); if (t && !t.value) t.value = '${address}'; if (a && !a.value) a.value = '0.001'; return true; })()`);
+    await submitSend();
+    const again = await waitUi(`/Send now/.test(document.querySelector('form[data-form="send"] button[type="submit"]')?.textContent || '')`);
+    await submitSend();
+    const sent = await waitUi(`/Sent\\. Transaction/.test(document.querySelector('.note.ok')?.textContent || '')`, 30000);
+    let n1 = 0;
+    for (let k = 0; k < 40 && n1 <= n0; k++) { await sleep(1500); n1 = await chain.getTransactionCount({ address }); }
+    check('popup Send on the reviewed network sends (Review, Send now) and the transaction is mined', again && sent && n1 > n0, `pending nonce before ${n0}, mined nonce after ${n1}`);
+  }
   // A request stays on the network it was made on (seventh audit pass, 1 Dec 2026, OYS-217): a connected site asks for
   // a payment on the testnet, then switches the wallet to Base while the confirmation is open. Confirming must not send
   // it on Base. (The test account holds nothing on Base, so before the fix the attempt only failed there for lack of
@@ -245,6 +282,60 @@ try {
   const sig = (await dapp.ev('window.__r')).s;
   check('personal_sign signature is valid', !!sig && (await verifyMessage({ address, message: 'hello oys', signature: sig })));
 
+  // the approval window (audit 3 Dec 2026): Confirm stays off for a second, the account is shown, and a message with a
+  // right-to-left override shows the hidden character and a warning
+  {
+    await dapp.ev(`(window.__r = window.oysbio.request({ method: 'personal_sign', params: ['pay \u202Eredro\u202C now', '${address}'] }).then((s) => ({ s }), (e) => ({ code: e.code, m: e.message })), 1)`);
+    p = await pending('sign');
+    let first = null, later = null;
+    const shown = new Map();
+    // a window that is closing may never answer: give up on it after a few seconds
+    const within = (pr, ms = 4000) => Promise.race([pr.catch(() => null), sleep(ms).then(() => null)]);
+    // the window that shows this request (by its id): an earlier window may still be closing for a moment
+    for (let i = 0; i < 40 && !first && p; i++) {
+      for (const t of (await targets()).filter((x) => x.type === 'page' && x.url.includes('popup.html?approve'))) {
+        if (first) break;
+        const a = await within(attach(t.webSocketDebuggerUrl));
+        if (!a) continue;
+        const r = await within(a.ev(`({ id: document.querySelector('[data-approve="1"]')?.dataset.id || null, text: document.querySelector('pre.msg')?.textContent || '' })`));
+        if (r) shown.set(t.id, r);
+        if (r && r.id === p.id) {
+          first = await a.ev(`new Promise((res) => { const b = document.querySelector('[data-approve="1"]'); window.dispatchEvent(new Event('focus')); b.click(); res({ off: b.disabled, text: document.querySelector('pre.msg')?.textContent || '', warn: /invisible characters/.test(document.body.innerText), account: [...document.querySelectorAll('.kv dt')].some((d) => d.textContent === 'Account') }); })`);
+          await sleep(1400);
+          later = await a.ev(`({ off: document.querySelector('[data-approve="1"]')?.disabled })`);
+        }
+        a.close();
+      }
+      if (!first) await sleep(250);
+    }
+    // no window is left showing a request that was already answered (it would offer a Confirm that does nothing)
+    const left = [];
+    for (const t of (await targets()).filter((x) => x.type === 'page' && x.url.includes('popup.html?approve'))) {
+      const a = await within(attach(t.webSocketDebuggerUrl));
+      if (!a) continue;
+      const r = await within(a.ev(`({ id: document.querySelector('[data-approve="1"]')?.dataset.id || null, text: document.querySelector('pre.msg')?.textContent || '' })`));
+      a.close();
+      if (r && r.id && (!p || r.id !== p.id)) left.push(r.text);
+    }
+    check('no approval window is left showing a request that was already answered', left.length === 0, JSON.stringify({ left, seen: [...shown.values()].map((x) => x.text) }));
+    const stillWaiting = (await call('state')).pending.some((x) => p && x.id === p.id);
+    check('approval window: Confirm is off for a second after the window gets focus (a click then does nothing), then on', !!first && first.off === true && stillWaiting && !!later && later.off === false, JSON.stringify({ first, later, stillWaiting }));
+    check('message screen shows the signing account and makes a right-to-left override visible, with a warning', !!first && first.account && first.warn && first.text.includes('[U+202E]'), first && first.text);
+    if (p) await call('resolve', { id: p.id, approve: false });
+    await dapp.ev('window.__r');
+    // a message for another account than the selected one is refused when asked (the wallet is unlocked)
+    check('personal_sign for another account is refused (4100)', (await dapp.ev(`window.oysbio.request({ method: 'personal_sign', params: ['0x68656c6c6f', '0x000000000000000000000000000000000000dEaD'] }).then(() => 0, (e) => e.code)`)) === 4100);
+    // the page that asked is gone (the tab moved to another page): its waiting request is dropped, nothing reaches the new page
+    await dapp.ev(`(window.oysbio.request({ method: 'personal_sign', params: ['0x6c65667420626568696e64', '${address}'] }).catch(() => 0), 1)`);
+    const before = await pending('sign');
+    await dapp.cdp('Page.navigate', { url: DAPP + '/blocks' });
+    await sleep(3000);
+    const after = (await call('state')).pending.filter((x) => x.kind === 'sign');
+    check('a request whose page is gone is dropped when the tab shows a new page', !!before && after.length === 0, `waiting before ${before ? 1 : 0}, after ${after.length}`);
+    await dapp.cdp('Page.navigate', { url: DAPP + '/' });
+    await sleep(2500);
+  }
+
   const typed = JSON.stringify({ domain: { name: 'E2E', version: '1', chainId: 1 }, types: { EIP712Domain: [], T: [{ name: 'x', type: 'uint256' }] }, primaryType: 'T', message: { x: 1 } });
   check('typed data for another chain is refused', (await dapp.ev(`window.oysbio.request({ method: 'eth_signTypedData_v4', params: ['${address}', ${JSON.stringify(typed)}] }).then(() => 0, (e) => e.code)`)) === -32602);
 
@@ -288,11 +379,11 @@ try {
   for (let i = 0; i < 12; i++) { pfo = await call('portfolio'); if (pfo.tokens && pfo.tokens.some((t) => t.symbol === 'tUSD' && BigInt(t.balance) >= parseUnits('250', 6))) break; await sleep(1500); }
   const tusd = (pfo.tokens || []).find((t) => t.symbol === 'tUSD');
   check('token balance appears in the wallet', !!tusd && BigInt(tusd.balance) >= parseUnits('250', 6), tusd ? `${Number(tusd.balance) / 1e6} tUSD` : 'missing');
-  const ts = await call('send', { to, amount: '12.5', token: TUSD });
+  const ts = await call('send', { network: 'testnet', to, amount: '12.5', token: TUSD });
   let tokOk = false;
   if (ts.hash) { await chain.waitForTransactionReceipt({ hash: ts.hash, timeout: 60000 }); tokOk = (await chain.readContract({ address: TUSD, abi: erc20Abi, functionName: 'balanceOf', args: [to] })) >= parseUnits('12.5', 6); }
   check('sending a token from the wallet works', tokOk, ts.hash || ts.error);
-  check('bad token amount is refused', (await call('send', { to, amount: 'abc', token: TUSD })).error?.includes('number') === true);
+  check('bad token amount is refused', (await call('send', { network: 'testnet', to, amount: 'abc', token: TUSD })).error?.includes('number') === true);
 
   const items = JSON.parse(fs.readFileSync(path.join(HERE, '..', '..', 'contracts', 'artifacts', 'Items1155.json'), 'utf8'));
   await dapp.ev(`(window.__r = window.oysbio.request({ method: 'eth_sendTransaction', params: [{ from: '${address}', data: '${items.bytecode}' }] }).then((h) => ({ h }), (e) => ({ code: e.code, m: e.message })), 1)`);
@@ -321,8 +412,8 @@ try {
     check('NFT pictures stored outside the chain come through the explorer (SVG on oys.bio, PNG on the explorer)', /^data:image\/svg\+xml;base64,/.test(m[1].image || '') && /^data:image\/png;base64,/.test(m[2].image || '') && m[1].via === 'explorer' && m[1].name === 'OysBio test item #1', `${(m[1].image || '').length} and ${(m[2].image || '').length} characters`);
     check('a picture on a private address or an oversized non-picture is not shown', m[3].image == null && /private or reserved/.test(m[3].problem || '') && m[4].image == null && /larger than/.test(m[4].problem || ''), `${m[3].problem} / ${m[4].problem}`);
   } else check('test NFT collection is deployed (contracts/scripts/deploy-test-nft.mjs)', false);
-  check('sending more ERC-1155 items than held is refused', /You hold 5 of this item/.test((await call('send', { to, nft: coll, tokenId: '7', kind: 'ERC-1155', amount: '9' })).error || ''));
-  const s1155 = await call('send', { to, nft: coll, tokenId: '7', kind: 'ERC-1155', amount: '2' });
+  check('sending more ERC-1155 items than held is refused', /You hold 5 of this item/.test((await call('send', { network: 'testnet', to, nft: coll, tokenId: '7', kind: 'ERC-1155', amount: '9' })).error || ''));
+  const s1155 = await call('send', { network: 'testnet', to, nft: coll, tokenId: '7', kind: 'ERC-1155', amount: '2' });
   let ok1155 = false;
   if (s1155.hash) { await chain.waitForTransactionReceipt({ hash: s1155.hash, timeout: 60000 }); ok1155 = (await chain.readContract({ address: coll, abi: i1155, functionName: 'balanceOf', args: [to, 7n] })) === 2n && (await chain.readContract({ address: coll, abi: i1155, functionName: 'balanceOf', args: [address, 7n] })) === 3n; }
   check('sending 2 of 5 ERC-1155 items from the wallet works', ok1155, s1155.hash || s1155.error);
@@ -346,7 +437,7 @@ try {
   const sp = await call('spendable', { to });
   await tap('.chip[data-pct="100"]'); await sleep(2500);
   const maxAmt = await amField();
-  const maxQ = /^\d+(\.\d+)?$/.test(maxAmt) ? await call('quote', { to, amount: maxAmt }) : {};
+  const maxQ = /^\d+(\.\d+)?$/.test(maxAmt) ? await call('quote', { network: 'testnet', to, amount: maxAmt }) : {};
   check('Send: Max fills the coin balance less a fee reserve, and that amount passes the fee check',
     !!sp.balance && /^\d+(\.\d+)?$/.test(maxAmt) && parseEther(maxAmt) < BigInt(sp.balance) && parseEther(maxAmt) >= BigInt(sp.balance) - 2n * BigInt(sp.reserve) && BigInt(sp.reserve) > 0n && maxQ.enough === true,
     `${maxAmt} of ${sp.balance} wei, reserve ${sp.reserve} wei`);
@@ -412,18 +503,18 @@ try {
     // wrap and unwrap: the coin and WOYS, one to one, through the WOYS contract itself
     const WOYS = reg.swap.woys;
     const woysOf = () => chain.readContract({ address: WOYS, abi: erc20Abi, functionName: 'balanceOf', args: [address] });
-    const wq = await call('swapQuote', { toToken: WOYS, amount: '0.001' });
-    const w1 = await call('swap', { toToken: WOYS, amount: '0.001' });
+    const wq = await call('swapQuote', { network: 'testnet', toToken: WOYS, amount: '0.001' });
+    const w1 = await call('swap', { network: 'testnet', toToken: WOYS, amount: '0.001' });
     const wrapped = await woysOf();
-    const w2 = await call('swap', { fromToken: WOYS, amount: '0.001' });
+    const w2 = await call('swap', { network: 'testnet', fromToken: WOYS, amount: '0.001' });
     check('Swap: the coin wraps into WOYS one to one and unwraps again', wq.kind === 'wrap' && wq.amountOut === '1000000000000000' && !!w1.hash && wrapped === 10n ** 15n && !!w2.hash && (await woysOf()) === 0n, w1.error || w2.error || '');
-    const tooMuch = await call('swapQuote', { toToken: TUSDC, amount: '999999999' });
-    check('Swap: an amount far larger than the pool is refused before anything is sent (price impact above 15%)', tooMuch.impact > 0.15 && /price impact is above 15%/.test((await call('swap', { toToken: TUSDC, amount: '999999999' })).error || ''));
+    const tooMuch = await call('swapQuote', { network: 'testnet', toToken: TUSDC, amount: '999999999' });
+    check('Swap: an amount far larger than the pool is refused before anything is sent (price impact above 15%)', tooMuch.impact > 0.15 && /price impact is above 15%/.test((await call('swap', { network: 'testnet', toToken: TUSDC, amount: '999999999' })).error || ''));
     // Mainnet, read-only: the wallet accepts the contracts the Mainnet explorer names (they are the built-in ones)
     const mainReg = JSON.parse(fs.readFileSync(path.join(HERE, '..', '..', 'chain', 'mainnet', 'contracts.json'), 'utf8'));
     await call('setNetwork', { key: 'mainnet' });
     const mi = await call('swapInfo');
-    const mq = mainReg.swap ? await call('swapQuote', { toToken: mainReg.swap.woys, amount: '1' }) : {};
+    const mq = mainReg.swap ? await call('swapQuote', { network: 'mainnet', toToken: mainReg.swap.woys, amount: '1' }) : {};
     await call('setNetwork', { key: 'testnet' });
     check('Mainnet (read-only): the wallet accepts the OysBio DeFi contracts of the Mainnet explorer and quotes a wrap', mi.enabled === true && (mi.tokens || []).some((t) => t.symbol === 'WOYS') && mq.kind === 'wrap' && mq.amountOut === '1000000000000000000', mi.error || mi.reason || mq.error || '');
     await tap('[data-view="home"]'); await sleep(600);
@@ -451,7 +542,7 @@ try {
   check('settings show the lock countdown', /Locks in \d+:\d\d/.test(await ui.ev(`document.getElementById('locktimer')?.innerText || ''`)));
   await tap('[data-view="approvals"]'); await sleep(3500);
   await ui.shot('9-permissions');
-  const rv = await call('revoke', { kind: perm.kind, token: perm.token, spender: perm.spender });
+  const rv = await call('revoke', { network: 'testnet', kind: perm.kind, token: perm.token, spender: perm.spender });
   if (rv.hash) await chain.waitForTransactionReceipt({ hash: rv.hash, timeout: 60000 });
   perms = await call('approvals');
   check('revoke removes the permission on chain', !!rv.hash && !(perms.list || []).some((x) => x.symbol === 'tUSD') && (await chain.readContract({ address: TUSD, abi: erc20Abi, functionName: 'allowance', args: [address, to] })) === 0n);
@@ -464,7 +555,7 @@ try {
   check('old password no longer works, new one does', (await call('unlock', { password: 'e2e-password-1' })).error === 'Wrong password.' && (await call('unlock', { password: 'another-pass-2' })).ok === true);
   await ui.ev('location.reload()'); await sleep(2500);
 
-  const w = await call('send', { to, amount: '0.005' });
+  const w = await call('send', { network: 'testnet', to, amount: '0.005' });
   check('send from the wallet itself works', !!w.hash && (await chain.waitForTransactionReceipt({ hash: w.hash, timeout: 60000 })).status === 'success', w.hash || w.error);
   st = await call('state');
   check('wallet keeps its own list of sent transactions', st.activity.length >= 6);

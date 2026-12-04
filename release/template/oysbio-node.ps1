@@ -4,6 +4,7 @@
 
     .\oysbio-node.ps1 init [-Validator]       prepare the data folder (and a validator key)
     .\oysbio-node.ps1 start                   run the node in this window (Ctrl+C stops it cleanly)
+    .\oysbio-node.ps1 import <file>           with the node stopped: import a chain snapshot (.rlp or .rlp.gz)
     .\oysbio-node.ps1 info                    block, peers, validator status, address and enode
     .\oysbio-node.ps1 vote add|remove 0x..    validators only: vote to add or remove a validator
     .\oysbio-node.ps1 votes                   validators and votes in progress
@@ -27,7 +28,7 @@ $Here = $PSScriptRoot
 $cfg = @{
     ROLE = 'fullnode'; DATA_DIR = (Join-Path $Here 'data'); NAT = 'any'; P2P_PORT = '__P2P_PORT__'; DISCOVERY = '1'
     MIN_TIP_WEI = '1'; HTTP_ADDR = '127.0.0.1'; HTTP_PORT = '__HTTP_PORT__'; WS_PORT = '__WS_PORT__'; CACHE_MB = '1024'
-    EXTRA_PEERS = ''; HTTP_VHOSTS = '*'
+    EXTRA_PEERS = ''; TRUSTED_PEERS = ''; MAX_PEERS = '50'; HTTP_VHOSTS = '*'
 }
 $envFile = if ($env:OYSBIO_ENV) { $env:OYSBIO_ENV } else { Join-Path $Here 'node.env' }
 if (Test-Path $envFile) {
@@ -114,9 +115,11 @@ switch ($Command) {
         if (Test-Path $PeersFile) { $peers += Get-Content $PeersFile | Where-Object { $_ -match '^enode://[0-9a-f]{128}@' } }
         $peers += ($cfg.EXTRA_PEERS -split ',') | Where-Object { $_ -match '^enode://' }
         $list = ($peers | ForEach-Object { '"' + $_.Trim() + '"' } | Select-Object -Unique) -join ', '
-        [IO.File]::WriteAllText((Join-Path $Data 'config.toml'), "[Node.P2P]`nStaticNodes = [$list]`nBootstrapNodes = [$list]`n")
+        # trusted peers keep their slot even when the node is full (a sentry's own validator)
+        $trusted = (($cfg.TRUSTED_PEERS -split ',') | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^enode://[0-9a-f]{128}@' } | ForEach-Object { '"' + $_ + '"' } | Select-Object -Unique) -join ', '
+        [IO.File]::WriteAllText((Join-Path $Data 'config.toml'), "[Node.P2P]`nStaticNodes = [$list]`nBootstrapNodes = [$list]`nTrustedNodes = [$trusted]`n")
         $a = @('--config', (Join-Path $Data 'config.toml'), '--datadir', $Data, '--networkid', "$(ChainId)",
-            '--syncmode', 'full', '--gcmode', 'archive', '--snapshot=false', '--cache', $cfg.CACHE_MB, '--port', $cfg.P2P_PORT, '--nat', $cfg.NAT,
+            '--syncmode', 'full', '--gcmode', 'archive', '--snapshot=false', '--cache', $cfg.CACHE_MB, '--port', $cfg.P2P_PORT, '--nat', $cfg.NAT, '--maxpeers', $cfg.MAX_PEERS,
             '--ipcpath', $IpcName, '--authrpc.port', '0', '--miner.gasprice', $cfg.MIN_TIP_WEI)
         if ($cfg.DISCOVERY -ne '1') { $a += '--nodiscover' }
         switch ($cfg.ROLE) {
@@ -192,6 +195,18 @@ switch ($Command) {
         $h = Join-Path $Data 'HALT'
         if (Test-Path $h) { Move-Item $h (Join-Path $Data ('HALT.{0:yyyyMMdd-HHmmss}.done' -f (Get-Date))) -Force }
         if ($cfg.ROLE -eq 'validator') { Js 'miner.start()' | Out-Null; Say 'Halt ended: sealing again.' } else { Say 'Halt flag removed.' }
+    }
+    'import' {
+        # A chain snapshot: every block in it is executed and checked here; a file of the other network is refused.
+        if (-not $Arg1 -or -not (Test-Path $Arg1 -PathType Leaf)) { Fail 'Usage: .\oysbio-node.ps1 import <snapshot file, .rlp or .rlp.gz>' }
+        if (Running) { Fail 'Stop the node first (Ctrl+C in its window), then import.' }
+        if (-not (Test-Path $Genesis)) { Fail 'network\genesis.json is missing from this package.' }
+        New-Item -ItemType Directory -Force $Data | Out-Null
+        Run-Bin @('init', '--datadir', $Data, $Genesis) | Out-Null
+        Say "Importing $Arg1 into $Data. Every block is executed and checked; this can take a while."
+        & $Bin import --datadir $Data --syncmode full --gcmode archive --snapshot=false --cache $cfg.CACHE_MB (Resolve-Path $Arg1).Path
+        if ($LASTEXITCODE -ne 0) { Fail 'Import failed. A snapshot of the other network, or a damaged file, is refused; check its SHA-256.' }
+        Say 'Imported. Start the node: .\oysbio-node.ps1 start'
     }
     'version' { & $Bin version }
     default { Get-Help $PSCommandPath; exit 1 }

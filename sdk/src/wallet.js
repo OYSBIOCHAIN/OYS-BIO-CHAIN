@@ -1,14 +1,17 @@
 import { numberToHex } from 'viem';
 
+// Plain copies only: a chain kept in a Vue/Pinia ref or reactive() is a Proxy, and a wallet that passes requests
+// through window.postMessage (MetaMask) refuses it with "[object Object] could not be cloned" (audit 3 Dec 2026).
 export function addChainParams(chain, { iconUrls } = {}) {
   const explorer = chain.blockExplorers && chain.blockExplorers.default.url;
+  const c = chain.nativeCurrency;
   return {
     chainId: numberToHex(chain.id),
-    chainName: chain.name,
-    nativeCurrency: chain.nativeCurrency,
-    rpcUrls: chain.rpcUrls.default.http,
-    ...(explorer && explorer.startsWith('https://') ? { blockExplorerUrls: [explorer] } : {}),
-    ...(iconUrls && iconUrls.every((u) => u.startsWith('https://')) ? { iconUrls } : {}),
+    chainName: String(chain.name),
+    nativeCurrency: { name: String(c.name), symbol: String(c.symbol), decimals: Number(c.decimals) },
+    rpcUrls: [...chain.rpcUrls.default.http].map(String),
+    ...(explorer && explorer.startsWith('https://') ? { blockExplorerUrls: [String(explorer)] } : {}),
+    ...(iconUrls && iconUrls.every((u) => u.startsWith('https://')) ? { iconUrls: [...iconUrls].map(String) } : {}),
   };
 }
 

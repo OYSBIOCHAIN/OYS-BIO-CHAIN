@@ -4,6 +4,8 @@ export type OysbioNetwork = 'mainnet' | 'testnet';
 export interface NetworkInfo {
   id: number; name: string; symbol: string; currencyName: string; testnet: boolean;
   rpcUrl: string; rpcUrls: string[]; wsUrl: string; explorerUrl: string; explorerPath: string;
+  /** Multicall3 at the canonical address, with the block it was deployed in. */
+  multicall3: { address: `0x${string}`; blockCreated: number };
 }
 export declare const NETWORKS: Record<OysbioNetwork, NetworkInfo>;
 export declare const BLOCK_TIME_SECONDS: number;

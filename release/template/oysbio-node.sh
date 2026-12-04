@@ -4,6 +4,7 @@
 #
 #   ./oysbio-node.sh init [--validator]     prepare the data folder (and a validator key)
 #   ./oysbio-node.sh start                  run the node in the foreground (Ctrl+C stops it cleanly)
+#   ./oysbio-node.sh import <file>          with the node stopped: import a chain snapshot (.rlp or .rlp.gz)
 #   ./oysbio-node.sh info                   block, peers, validator status, address and enode
 #   ./oysbio-node.sh vote add|remove 0x..   validators only: vote to add or remove a validator
 #   ./oysbio-node.sh votes                  validators and votes in progress
@@ -31,6 +32,7 @@ HTTP_ADDR="${HTTP_ADDR:-127.0.0.1}"
 HTTP_PORT="${HTTP_PORT:-__HTTP_PORT__}"
 WS_PORT="${WS_PORT:-__WS_PORT__}"
 CACHE_MB="${CACHE_MB:-1024}"
+MAX_PEERS="${MAX_PEERS:-50}"
 GENESIS="$HERE/network/genesis.json"
 PEERS_FILE="$HERE/network/peers.txt"
 
@@ -69,8 +71,10 @@ pubkey() {
 public_ip() { case "$NAT" in extip:*) echo "${NAT#extip:}" ;; *) echo "<this-server-ip>" ;; esac; }
 peers_csv() {
   { [ -f "$PEERS_FILE" ] && grep -E '^enode://[0-9a-f]{128}@' "$PEERS_FILE" || true; echo "${EXTRA_PEERS:-}" | tr ',' '\n'; } \
-    | tr -d '[:space:]\r' | { grep -E '^enode://' || true; } | sort -u | paste -sd, -
+    | tr -d ' \t\r' | { grep -E '^enode://' || true; } | sort -u | paste -sd, -
 }
+trusted_csv() { echo "${TRUSTED_PEERS:-}" | tr ',' '\n' | tr -d ' \t\r' | { grep -E '^enode://[0-9a-f]{128}@' || true; } | sort -u | paste -sd, -; }
+toml_list() { echo "$1" | tr ',' '\n' | sed '/^$/d;s/.*/"&"/' | paste -sd, -; }
 
 cmd_init() {
   [ -f "$GENESIS" ] || die "network/genesis.json is missing from this package."
@@ -105,14 +109,16 @@ cmd_start() {
   running && die "A node is already running on $DATA_DIR."
   # Apply chain settings from genesis.json (e.g. after a network upgrade); a different genesis is refused.
   "$BIN" init --datadir "$DATA_DIR" "$GENESIS" >/dev/null 2>&1 || die "network/genesis.json does not match the data in $DATA_DIR"
-  local peers list
+  local peers list trusted
   peers="$(peers_csv)"
   [ -n "$peers" ] || echo "WARNING: no peers in network/peers.txt or EXTRA_PEERS; this node cannot sync." >&2
-  list="$(echo "$peers" | tr ',' '\n' | sed '/^$/d;s/.*/"&"/' | paste -sd, -)"
-  printf '[Node.P2P]\nStaticNodes = [%s]\nBootstrapNodes = [%s]\n' "$list" "$list" > "$DATA_DIR/config.toml"
+  list="$(toml_list "$peers")"
+  trusted="$(toml_list "$(trusted_csv)")"
+  # static peers are redialled by the node; trusted peers keep their slot even when the node is full (sentries)
+  printf '[Node.P2P]\nStaticNodes = [%s]\nBootstrapNodes = [%s]\nTrustedNodes = [%s]\n' "$list" "$list" "$trusted" > "$DATA_DIR/config.toml"
 
   local args=(--config "$DATA_DIR/config.toml" --datadir "$DATA_DIR" --networkid "$(chain_id)"
-    --syncmode full --gcmode archive --snapshot=false --cache "$CACHE_MB" --port "$P2P_PORT" --nat "$NAT"
+    --syncmode full --gcmode archive --snapshot=false --cache "$CACHE_MB" --port "$P2P_PORT" --nat "$NAT" --maxpeers "$MAX_PEERS"
     --ipcpath oysbio.ipc --authrpc.addr 127.0.0.1 --authrpc.port 0 --miner.gasprice "$MIN_TIP_WEI")
   [ "$DISCOVERY" = 1 ] || args+=(--nodiscover)
   case "$ROLE" in
@@ -135,6 +141,21 @@ cmd_start() {
     *) die "ROLE must be fullnode, rpc or validator (got '$ROLE')" ;;
   esac
   exec "$BIN" "${args[@]}" "$@"
+}
+
+# A chain snapshot (admin.exportChain, see the docs): every block in it is executed and checked here, exactly as a
+# sync from peers would. A file of another network is refused (its blocks do not follow this genesis).
+cmd_import() {
+  local f="${1:-}"
+  [ -n "$f" ] && [ -f "$f" ] || die "Usage: $0 import <snapshot file, .rlp or .rlp.gz>"
+  running && die "Stop the node first (Ctrl+C, or systemctl stop), then import."
+  [ -f "$GENESIS" ] || die "network/genesis.json is missing from this package."
+  mkdir -p "$DATA_DIR"
+  "$BIN" init --datadir "$DATA_DIR" "$GENESIS" >/dev/null 2>&1 || die "network/genesis.json does not match the data in $DATA_DIR"
+  info "Importing $f into $DATA_DIR. Every block is executed and checked; this can take a while."
+  "$BIN" import --datadir "$DATA_DIR" --syncmode full --gcmode archive --snapshot=false --cache "$CACHE_MB" "$f" \
+    || die "Import failed. A snapshot of the other network, or a damaged file, is refused; check its SHA-256."
+  info "Imported. Start the node: $0 start"
 }
 
 cmd_info() {
@@ -222,6 +243,7 @@ cmd_votes() {
 case "${1:-}" in
   init) shift; cmd_init "$@" ;;
   start) shift; cmd_start "$@" ;;
+  import) shift; cmd_import "$@" ;;
   info) cmd_info ;;
   vote) shift; cmd_vote "$@" ;;
   votes) cmd_votes ;;
@@ -230,5 +252,5 @@ case "${1:-}" in
   halt) shift; cmd_halt "$@" ;;
   rollback) shift; cmd_rollback "$@" ;;
   resume) cmd_resume ;;
-  *) sed -n '2,15p' "$0"; exit 1 ;;
+  *) sed -n '2,16p' "$0"; exit 1 ;;
 esac

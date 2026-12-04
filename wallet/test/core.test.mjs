@@ -168,6 +168,14 @@ test('networks: custom RPCs and added networks are checked before use', () => {
   assert.throws(() => checkCustomNetwork({ name: 'X', rpc: 'https://x.example', chainId: 7, symbol: 'TOO-LONG-SYM' }), /symbol/);
   assert.throws(() => checkCustomNetwork({ name: 'X', rpc: 'https://x.example', chainId: 7, symbol: 'X', explorer: 'http://scan.example' }), /explorer/);
   for (const fake of ['Base', 'base', 'OP Mainnet', 'BNB Chain', 'OysBio Chain', 'oysbio', 'Ethereum']) assert.throws(() => checkCustomNetwork({ name: fake, rpc: 'https://x.example', chainId: 7, symbol: 'X' }), /built into the wallet/, fake);
+  // audit 3 Dec 2026: the same names with "Mainnet"/"Network" added, OysBio in any form, and lookalike letters
+  for (const fake of ['Ethereum Mainnet', 'Base Network', 'Arbitrum', 'OysBio Mainnet', 'My OysBio', 'Robinhood Chain Mainnet']) assert.throws(() => checkCustomNetwork({ name: fake, rpc: 'https://x.example', chainId: 7, symbol: 'X' }), /built into the wallet/, fake);
+  for (const fake of ['Еthereum', 'Basе', 'Base​', 'OуsBio']) assert.throws(() => checkCustomNetwork({ name: fake, rpc: 'https://x.example', chainId: 7, symbol: 'X' }), /Latin letters/, JSON.stringify(fake));
+  for (const ok of ['Base Sepolia', 'Ethereum Classic', 'Polygon PoS', 'Avalanche C-Chain']) assert.equal(checkCustomNetwork({ name: ok, rpc: 'https://x.example', chainId: 7, symbol: 'X' }).name, ok);
+  // a site may not point the wallet at a node on this computer; the user may
+  assert.throws(() => checkCustomNetwork({ name: 'Dev', rpc: 'http://127.0.0.1:8545', chainId: 7, symbol: 'X' }, { fromSite: true }), /node on this computer/);
+  assert.throws(() => checkCustomNetwork({ name: 'Dev', rpc: 'http://localhost:8545', chainId: 7, symbol: 'X' }, { fromSite: true }), /node on this computer/);
+  assert.equal(checkCustomNetwork({ name: 'Dev', rpc: 'http://127.0.0.1:8545', chainId: 7, symbol: 'X' }).rpc, 'http://127.0.0.1:8545');
   // the list: built-in first, then the added ones; a changed RPC keeps the built-in one to go back to
   const all = allNetworks([n], { base: 'https://base.llamarpc.com' });
   assert.equal(all.length, Object.keys(NETWORKS).length + 1);

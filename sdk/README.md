@@ -16,6 +16,10 @@ Browsers and Node 20+.
 npm install @oysbio/sdk viem
 ```
 
+Current viem releases pin `ws` 8.21.0, which has a published advisory. Until viem moves on, add
+`"overrides": { "ws": "8.23.1" }` to your own `package.json` and install again; an override inside the SDK does not
+reach your project.
+
 ## Chains
 
 ```js
@@ -29,6 +33,11 @@ const mine = oysbioChain('testnet', { rpcUrl: 'http://127.0.0.1:9545' });       
 `EVM_VERSION` is `"paris"`, the default compile target. Since the A3 upgrade the chain also runs PUSH0, MCOPY
 and transient storage, so `shanghai` and `cancun` builds deploy too (`EVM_VERSIONS`); blobs are not supported.
 `BLOCK_TIME_SECONDS` is 3.
+
+Both chains carry Multicall3 at `0xcA11bde05977b3631167028862bE2a173976CA11` (`chain.contracts.multicall3`), so
+`client.multicall()` and batched reads work as on Ethereum. The other standard contracts are at their usual addresses
+too: the CREATE2 deployer `0x4e59b44847b379578588920cA78FbF26c0B4956C`, CreateX, Permit2 and the ERC-4337
+EntryPoints v0.6, v0.7 and v0.8.
 
 ## Finality
 
