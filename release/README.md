@@ -24,7 +24,7 @@ Ports, folders and service names differ, so one machine can run both networks.
 
 `build-release.ps1` runs in the OysBio build workspace: it also needs the patched go-ethereum source tree and the
 upstream-audit and SBOM tools, which are not part of this repository. To rebuild and check the node binary yourself,
-follow "Build the node from source" in the [top-level README](../README.md); the `node` job in CI does the same.
+follow "Releases and reproducible builds" in the [top-level README](../README.md); the `node` job in CI does the same.
 
 ```powershell
 .\build-release.ps1 -Version <version> -SigningKey <path to the offline release key>                  # both networks

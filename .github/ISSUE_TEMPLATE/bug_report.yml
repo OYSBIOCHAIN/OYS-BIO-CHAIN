@@ -13,9 +13,7 @@ body:
       options:
         - Node (patches, release package)
         - Contracts
-        - SDK
-        - OysBio Wallet
-        - Foundry template
+        - Chain configuration (genesis, network settings)
         - Documentation
         - Other
     validations:
@@ -48,4 +46,4 @@ body:
     id: version
     attributes:
       label: Version
-      description: Node binary sha256 or version, wallet version, SDK version, or commit of this repository
+      description: Node release or binary sha256, or commit of this repository

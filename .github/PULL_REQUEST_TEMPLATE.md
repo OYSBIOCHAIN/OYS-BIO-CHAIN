@@ -8,7 +8,7 @@
 
 ## Checklist
 
-- [ ] Tests added or updated, and all CI checks pass
+- [ ] All CI checks pass
 - [ ] No source change to a deployed contract (its verified source must keep matching the deployed code)
 - [ ] No secrets (private keys, mnemonics, passwords, `.env` files)
 - [ ] Consensus change (`patches/`): explained, with its activation plan

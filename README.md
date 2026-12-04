@@ -26,9 +26,10 @@
 authority). Its native coin is **OYS**. A block is sealed every three seconds and becomes final once a quorum of
 validators has confirmed it: the **safe** block.
 
-This repository holds what you need to use, check and build on the network: the genesis and settings of both
-networks, the system contracts and their tests, the JavaScript SDK, the developer documentation, and every change
-made to go-ethereum. Node releases are published under [Releases](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases).
+This repository publishes the node releases and what lets anyone check the network: the genesis and settings of
+both networks, the source of the official contracts, and every change made to go-ethereum. The binaries are on the
+[Releases](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases) page; developer documentation is on
+[docs.oys.bio](https://docs.oys.bio).
 
 ## Networks
 
@@ -65,11 +66,10 @@ const client = createPublicClient({ chain: oysbio, transport: http() });
 const receipt = await waitForSafe(client, { hash });   // resolves once the transaction is in a safe block
 ```
 
-More in the [SDK guide](sdk/README.md) and on [docs.oys.bio](https://docs.oys.bio).
+The guide is on [docs.oys.bio](https://docs.oys.bio).
 
-**Deploy a contract.** Start from the Foundry template in [`templates/foundry/`](templates/foundry) and follow
-[developers/deploy.md](developers/deploy.md). Builds for `paris`, `shanghai` and `cancun` deploy; verify the source on
-the explorer's Verify page. Multicall3, the CREATE2 deployer, CreateX, Permit2 and the ERC-4337 EntryPoints are at
+**Deploy a contract.** Builds for `paris`, `shanghai` and `cancun` deploy; verify the source on the explorer's
+Verify page. See "Deploy a contract" on [docs.oys.bio](https://docs.oys.bio). Multicall3, the CREATE2 deployer, CreateX, Permit2 and the ERC-4337 EntryPoints are at
 their usual addresses.
 
 **Run a node.** Download the package of your network from the
@@ -90,17 +90,10 @@ the existing validators: see [release/README.md](release/README.md).
 | Folder | Content |
 | --- | --- |
 | [`chain/`](chain) | Genesis, network settings, validator registry and contract registry of both networks |
-| [`contracts/`](contracts) | System contracts (vesting, Multi-Send, timelock governance, mining, staking, claim, fee vault) and OysBio DeFi (the NFT market, and in `vendor/uniswap-v2/` a Uniswap V2 build with three recorded edits), with tests and deploy scripts. Deployed addresses are in `chain/<network>/contracts.json` and verified on the explorer |
-| [`sdk/`](sdk) | `@oysbio/sdk` on viem: chain definitions, explorer API client, safe finality, contract verification |
-| [`developers/`](developers) | Developer documentation: JSON-RPC, deploying contracts, explorer API, SDK, wallets |
-| [`templates/foundry/`](templates/foundry) | A Foundry project to start from: an ERC-20 with permit on OpenZeppelin 5.4 |
-| [`examples/`](examples) | A Node.js example and a wallet dApp example |
+| [`contracts/src/`](contracts/src) | Source of the OysBio contracts: vesting, Multi-Send, timelock, mining, staking, claim, fee vault, the NFT market and OysBio Studio. Deployed addresses are in `chain/<network>/contracts.json` and each is verified on the explorer |
+| [`contracts/vendor/`](contracts/vendor) | The Safe 1.4.1 build and the Uniswap V2 build of OysBio DeFi (three recorded edits), with their compiler inputs and provenance |
 | [`patches/`](patches) | The OysBio changes to go-ethereum v1.13.15: branding, Clique fallback signing, security fixes, reorg guard, BFT safe quorum, and in `evm-ext/` the EVM extension with its activation schedules |
 | [`release/`](release) | The node package for operators, how it is built, and the notes of each release |
-| [`miner/`](miner) | The command-line OYS miner |
-| [`explorer/web/src/lib/`](explorer/web/src/lib) | Multisig, governance, Multi-Send and mining logic shared by the contract tests, the miner and the SDK |
-| [`listing/`](listing) | Chain registry entries |
-| [`brand/`](brand) | The OYS BIO CHAIN logo package |
 | [`docs/`](docs) | Whitepaper, tokenomics and technical documentation (PDF) |
 
 ## Releases and reproducible builds
@@ -113,21 +106,10 @@ written in [`release/notes/`](release/notes).
 
 The [CI](.github/workflows/ci.yml) rebuilds the node from go-ethereum v1.13.15
 (`c5ba367eb6232e3eddd7d6226bfd374449c63164`) and the patches in `patches/` on every push, and fails if the binary
-differs from release 1.0.3 with the EVM extension (`f99e9ac8…7eaa`). Check out go-ethereum with
-`core.autocrlf=false` so that the patches apply to the same bytes.
-
-## Run the checks
-
-[CI](.github/workflows/ci.yml) runs these on every push and pull request. Node.js 22.13 or later, Go 1.27.4 and
-Foundry are needed.
-
-| Part | Commands |
-| --- | --- |
-| Node | rebuild as above, then `go test ./params/ ./core/vm/... ./core/forkid/ ./consensus/clique/ ./crypto/ecies/ ./eth/protocols/eth/` |
-| Contracts (Foundry) | `npm ci` in `contracts/`, then in `contracts/foundry/`: `forge install foundry-rs/forge-std@v1.17.0 OpenZeppelin/openzeppelin-contracts@v5.4.0 --no-git` and `forge test` |
-| Contracts (on a local OysBio chain) | the node binary in `bin/` (`oysbio-linux-amd64`, or `oysbio.exe` on Windows), `npm ci` in the root and in `contracts/`, then `npm test` in `contracts/` |
-| SDK | `npm ci` in the root and in `sdk/`; `node scripts/sync-core.mjs --check` and the offline tests in `test/sdk.test.mjs` |
-| Foundry template | `forge install` and `forge test` in `templates/foundry/` |
+differs from release 1.0.3 with the EVM extension (`f99e9ac8…7eaa`), then runs the node tests. To do the same by
+hand with Go 1.27.4, check out go-ethereum with `core.autocrlf=false`, apply the patches in the order the
+[CI](.github/workflows/ci.yml) uses, and build with
+`CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags '-s -w' ./cmd/geth`.
 
 ## Security
 
@@ -140,10 +122,10 @@ independent audit is still to come. The bridge to Sepolia runs on the Testnet on
 To report a vulnerability, follow [SECURITY.md](SECURITY.md) and use private vulnerability reporting on this
 repository (Security tab, "Report a vulnerability"). Please do not open a public issue for it.
 
-## Contributing
+## Changes
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). Changes per release are in
-[CHANGELOG.md](CHANGELOG.md).
+Changes per release are in [CHANGELOG.md](CHANGELOG.md). Questions and bug reports go to
+[Issues](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/issues).
 
 ## License
 

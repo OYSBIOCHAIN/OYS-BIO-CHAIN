@@ -7,7 +7,7 @@ Please report security issues privately, through GitHub's private vulnerability 
 
 Please include:
 
-- the component (node and which patch, a contract and its address, the SDK, the wallet, the release packages);
+- the component (node and which patch, a contract and its address, the release packages);
 - the network (Mainnet 69797 or Testnet 69798) and, where it applies, block numbers or transaction hashes;
 - steps to reproduce, and what an attacker gains;
 - whether the issue is already public or known to others.
@@ -27,7 +27,7 @@ There is no bug bounty programme at this time.
 | Node: 1.0.4 (Linux amd64 sha256 `3e798e23…265c`) | yes, the version running on both networks |
 | Node: earlier releases | no: they cannot follow either network after the fee vault became active |
 | OysBio Wallet | reported in its own repository, [OYSBIOCHAIN/OYS-BIO-EXTENSIONS](https://github.com/OYSBIOCHAIN/OYS-BIO-EXTENSIONS) |
-| `@oysbio/sdk` | the latest version |
+| `@oysbio/sdk` | the latest version on [npm](https://www.npmjs.com/package/@oysbio/sdk); report here |
 | Contracts | the deployed versions listed in `chain/<network>/contracts.json` |
 
 ## Security reviews

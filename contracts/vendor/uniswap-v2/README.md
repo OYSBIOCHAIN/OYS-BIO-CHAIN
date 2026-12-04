@@ -14,10 +14,10 @@ from.
 
 - `@uniswap/v2-core@1.0.1` (solc 0.5.16), `@uniswap/v2-periphery@1.1.0-beta.0` and `@uniswap/lib@1.1.1` (solc 0.6.6),
   optimizer 999,999 runs, EVM version `istanbul`.
-- `contracts/scripts/vendor-swap.mjs` takes the packages from npm, checks their integrity, and first compiles the
-  unchanged sources: the factory and the pair come out identical to the bytecode Uniswap published, metadata included;
-  the router and WETH9 come out identical apart from the trailing metadata hash, which the published build does not
-  carry. Only then does it apply the edits and compile again.
+- The build took the packages from npm, checked their integrity, and first compiled the unchanged sources: the
+  factory and the pair came out identical to the bytecode Uniswap published, metadata included; the router and WETH9
+  came out identical apart from the trailing metadata hash, which the published build does not carry. Only then were
+  the edits applied and the contracts compiled again.
 
 ## The three edits
 
@@ -27,7 +27,7 @@ from.
    `0xf892ce409450d289d9c10b45a438dbddc03da33da8bd86b60e44b71ae98f18eb`, so that it finds the pools this factory creates.
 
 Nothing else is changed. The deployed addresses are in `chain/<network>/contracts.json` under `swap`.
-`node contracts/scripts/check-defi.mjs --network mainnet --rpc <url>` compares the code on chain with these files.
+Each one is verified on the explorer against `standard-input-*.json`.
 
 ## Licence
 
