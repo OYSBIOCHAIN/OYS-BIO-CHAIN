@@ -187,6 +187,15 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Post-quantum work (Testnet)
 
+### OysBioQuantumVault 0.1.1 — 2026-12-09
+
+- Fix from an independent read: `execute` no longer copies the called contract's return data, so a contract that
+  returns or reverts with a very large buffer cannot make a signed call revert for good (which would have left the
+  vault on a key whose signature is public). `execute` now returns `success` only. Foundry test with a 400 kB
+  return-data bomb added.
+- Deployed on the Testnet at `0xc28b2757d7002e2ebef7abcf7dcc74480a6d753e` (block 489,859), source verified (exact
+  match); two signed transfers made with keys 0 and 1. The 0.1.0 vault was emptied with its key 2 and retired.
+
 ### OysBioQuantumVault 0.1.0 — 2026-12-09
 
 - `contracts/src/OysBioQuantumVault.sol`: a wallet contract whose only key is a Winternitz one-time signature
@@ -197,6 +206,15 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 - Testnet only: the contract has had an internal review and tests, not an independent audit. No Mainnet change.
 
 ## OysBio Wallet
+
+### 0.7.4 — 2026-12-09
+
+- Quantum vault fixes from an independent read: the journal keeps the highest key ever used, so a key never signs
+  twice even if its record is pruned or an RPC reports an older state; journal writes run one at a time; before a
+  key's first signature the wallet looks for a signature of that key already made public from another browser or
+  device and offers to send that one instead; the testnet's genesis block is part of the vault keys; a transfer is
+  signed only by the vault the review showed; the call's minimum gas follows its estimate. Uses OysBioQuantumVault
+  0.1.1 (vaults made by 0.7.3 have other addresses).
 
 ### 0.7.3 — 2026-12-09
 

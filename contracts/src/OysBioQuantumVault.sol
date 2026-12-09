@@ -22,7 +22,7 @@ pragma solidity 0.8.38;
 ///      hashes of one vault are of no use against another (no multi-target attacks).
 ///      No owner, no upgrade, no delegatecall, no self-destruct.
 contract OysBioQuantumVault {
-    string public constant VERSION = "0.1.0";
+    string public constant VERSION = "0.1.1";
     /// @notice Domain tag of every signed message.
     bytes32 public constant DOMAIN = keccak256("OysBio Quantum Vault v1");
     /// @notice Number of hash chains: 64 message digits and 3 checksum digits.
@@ -64,7 +64,10 @@ contract OysBioQuantumVault {
 
     /// @notice Runs one signed call: checks the signature against the current key, switches to the next key, then
     ///         calls `to` with `value` and `data`. A failing call does not undo the key switch: the key has signed its
-    ///         message and is retired either way; `success` and `result` report the call.
+    ///         message and is retired either way; `success` reports the call.
+    /// @dev The call's return data is never copied (0.1.1): a callee that returns or reverts with a huge buffer could
+    ///      otherwise make the copy run out of gas, so that every submission of a signed message reverts and the
+    ///      vault stays stuck on a key whose signature is already public.
     /// @param minGas The gas the call must at least have; a submitter who sends less is refused (the key stays), so a
     ///        signed call cannot be made to fail on purpose by starving it.
     function execute(
@@ -74,7 +77,7 @@ contract OysBioQuantumVault {
         uint256 minGas,
         bytes32 nextKeyHash,
         bytes32[67] calldata sig
-    ) external returns (bool success, bytes memory result) {
+    ) external returns (bool success) {
         if (nextKeyHash == bytes32(0)) revert ZeroKey();
         uint256 n = nonce;
         if (publicKeyHash(messageHash(n, to, value, data, minGas, nextKeyHash), sig) != keyHash) revert BadSignature();
@@ -82,7 +85,11 @@ contract OysBioQuantumVault {
         nonce = n + 1;
         // the 1/64 that a call keeps back (EIP-150) plus room for the value transfer and the rest of this function
         if (gasleft() < (minGas * 64) / 63 + 50_000) revert NotEnoughGas();
-        (success, result) = to.call{value: value}(data);
+        assembly ("memory-safe") {
+            let p := mload(0x40) // scratch past the free pointer, which is not moved
+            calldatacopy(p, data.offset, data.length)
+            success := call(gas(), to, value, p, data.length, 0, 0)
+        }
         emit Executed(n, to, value, success, nextKeyHash);
     }
 

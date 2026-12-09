@@ -394,22 +394,41 @@
       }
     },
     "OysBioQuantumVault": {
-      "address": "0xd284910271129321944c171049121b3caedaba2f",
-      "version": "0.1.0",
-      "deployTx": "0x984cbf7093c6582380113d47d8d977617aade64a9397ee25defb3f0deee31c36",
-      "block": 480855,
+      "address": "0xc28b2757d7002e2ebef7abcf7dcc74480a6d753e",
+      "version": "0.1.1",
+      "deployTx": "0x263c43ba3a57e430a2c660888c0ed2d2b6a8fc50505766f04667bff2bc6cf995",
+      "block": 489859,
       "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
-      "deployedAt": "2026-12-09T07:40:35.285Z",
-      "gasUsed": 767780,
+      "deployedAt": "2026-12-09T15:10:48.732Z",
+      "gasUsed": 737107,
       "compiler": "v0.8.38+commit.1835d247",
       "evmVersion": "paris",
       "source": "contracts/src/OysBioQuantumVault.sol",
-      "runtimeCodeKeccak": "0x063d3cfdd969e2cb9be98ae725af5c1bc96c155fea5bb71ffc446404da610198",
-      "salt": "0xc76544dd95ca32197695b6ece7e14bb0183cf35f7467ff71f9f268cb52e32759",
-      "note": "Post-quantum vault trial (Winternitz one-time keys over keccak256); the master secret is kept offline by OysBio; not audited"
+      "runtimeCodeKeccak": "0xf76e689802e3637b42515bed70a84442f0904830f3fedbe974d94d149a7a4065",
+      "salt": "0x9cf525a3e2ee9fb7d901b9796e48c44b1bab6358882e467412a257dafb90ca4a",
+      "note": "Post-quantum vault trial (Winternitz one-time keys over keccak256); the master secret is kept offline by OysBio; not audited",
+      "previous": [
+        {
+          "address": "0xd284910271129321944c171049121b3caedaba2f",
+          "version": "0.1.0",
+          "deployTx": "0x984cbf7093c6582380113d47d8d977617aade64a9397ee25defb3f0deee31c36",
+          "block": 480855,
+          "retiredAt": "2026-12-09T15:10:48.736Z",
+          "verification": {
+            "explorer": "https://explorer-testnet.oys.bio/address/0xd284910271129321944c171049121b3caedaba2f",
+            "match": "exact"
+          },
+          "note": "0.1.0 copied the call return data (a callee could block a signed call); emptied and retired 9 Dec 2026"
+        }
+      ],
+      "verified": true,
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0xc28b2757d7002e2ebef7abcf7dcc74480a6d753e",
+        "match": "exact"
+      }
     }
   },
-  "updated": "2026-12-09T07:40:35.287Z",
+  "updated": "2026-12-09T15:10:48.736Z",
   "testTokens": {
     "TUSD": {
       "address": "0x1a1c6343038afcc526ff5a187e2b31d1e967e313",
