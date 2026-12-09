@@ -185,7 +185,29 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
   market API refuses query values named like built-in object keys, the token page reads an ERC-20 without transfers
   from the chain, and a dry run of `linux/setup-proxy.sh` no longer prints the metrics token.
 
+## Post-quantum work (Testnet)
+
+### OysBioQuantumVault 0.1.0 — 2026-12-09
+
+- `contracts/src/OysBioQuantumVault.sol`: a wallet contract whose only key is a Winternitz one-time signature
+  (w = 16, 67 hash chains, keccak256, salted and position-tweaked). Each signed message names the next key; the vault
+  switches to it before making the call, also when the call fails. No owner, no upgrade, no delegatecall.
+- Deployed on the Testnet at `0xd284910271129321944c171049121b3caedaba2f` (block 480,855), source verified (exact
+  match); two signed transfers made with keys 0 and 1 (about 205,000 to 225,000 gas each).
+- Testnet only: the contract has had an internal review and tests, not an independent audit. No Mainnet change.
+
 ## OysBio Wallet
+
+### 0.7.3 — 2026-12-09
+
+- Quantum vault on the Testnet: the vault above, made from the recovery phrase (one master per network) and deployed
+  through CreateX, so the same 12 words give the same vault on any computer. A journal keeps each one-time key to a
+  single transfer. Source and notes in OYSBIOCHAIN/OYS-BIO-EXTENSIONS.
+
+### 0.7.2 — 2026-12-03
+
+- Fixes of the ninth internal review: Send, Swap and Revoke bound to the reviewed network, answers only to the page
+  that asked, full Across and deBridge decoding, a one-second hold on Confirm.
 
 ### 0.7.1 — 2026-12-02
 

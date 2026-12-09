@@ -173,7 +173,7 @@ Release 1.0.4 adds the fee vault on top; rebuild it from `oysbio-source-1.0.4.ta
 
 ## Security
 
-Every change goes through an internal security review (revision 9.7 of 4 December 2026; a summary is on
+Every change goes through an internal security review (revision 10.0 of 9 December 2026; a summary is on
 [oys.bio/security](https://oys.bio/security)). It is not an independent audit. An independent review of the
 consensus patches, the EVM extension and the vesting contract is required before Network Launch. OysBio DeFi (the
 token exchange and the NFT market) runs on the Mainnet since 29 November 2026 on that internal review; its

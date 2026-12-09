@@ -392,9 +392,24 @@
         "explorer": "https://explorer-testnet.oys.bio/address/0xe6063c83766d29dc35956c3389674b00a92c64ea",
         "match": "exact"
       }
+    },
+    "OysBioQuantumVault": {
+      "address": "0xd284910271129321944c171049121b3caedaba2f",
+      "version": "0.1.0",
+      "deployTx": "0x984cbf7093c6582380113d47d8d977617aade64a9397ee25defb3f0deee31c36",
+      "block": 480855,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-12-09T07:40:35.285Z",
+      "gasUsed": 767780,
+      "compiler": "v0.8.38+commit.1835d247",
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioQuantumVault.sol",
+      "runtimeCodeKeccak": "0x063d3cfdd969e2cb9be98ae725af5c1bc96c155fea5bb71ffc446404da610198",
+      "salt": "0xc76544dd95ca32197695b6ece7e14bb0183cf35f7467ff71f9f268cb52e32759",
+      "note": "Post-quantum vault trial (Winternitz one-time keys over keccak256); the master secret is kept offline by OysBio; not audited"
     }
   },
-  "updated": "2026-12-02T23:35:32.752Z",
+  "updated": "2026-12-09T07:40:35.287Z",
   "testTokens": {
     "TUSD": {
       "address": "0x1a1c6343038afcc526ff5a187e2b31d1e967e313",
