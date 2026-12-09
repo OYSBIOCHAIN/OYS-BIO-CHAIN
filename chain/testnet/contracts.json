@@ -426,9 +426,31 @@
         "explorer": "https://explorer-testnet.oys.bio/address/0xc28b2757d7002e2ebef7abcf7dcc74480a6d753e",
         "match": "exact"
       }
+    },
+    "OysBioQuantumGuard": {
+      "address": "0x32ce168ed28702bf45f5335fa951d6f508d6a66b",
+      "version": "0.1.0",
+      "deployTx": "0x9f6c3f6f46b9375dd354c3e8c8723e0650f83f14b1ae0a94e3767bb0e4ab8aed",
+      "block": 494821,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-12-09T19:18:51.054Z",
+      "gasUsed": 1428923,
+      "compiler": "v0.8.38+commit.1835d247",
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioQuantumGuard.sol",
+      "runtimeCodeKeccak": "0xfdcff75f4f05ebbabf7b1a92eb3abbf683473ad4a012a3a44065182c5fcf07fa",
+      "removalDelay": 86400,
+      "note": "Safe 1.4.1 guard: each Safe transaction needs the approval of the Safe's quantum vault (OysBioQuantumVault); no owner; not audited",
+      "verified": true,
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0x32ce168ed28702bf45f5335fa951d6f508d6a66b",
+        "match": "exact",
+        "matchId": "1796843939",
+        "verifiedAt": "2026-12-09T19:18:59.000Z"
+      }
     }
   },
-  "updated": "2026-12-09T15:10:48.736Z",
+  "updated": "2026-12-09T19:18:51.056Z",
   "testTokens": {
     "TUSD": {
       "address": "0x1a1c6343038afcc526ff5a187e2b31d1e967e313",

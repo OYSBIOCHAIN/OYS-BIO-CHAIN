@@ -187,6 +187,23 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Post-quantum work (Testnet)
 
+### OysBioQuantumGuard 0.1.0 — 2026-12-10
+
+- `contracts/src/OysBioQuantumGuard.sol`: a transaction guard for Safe 1.4.1. A Safe that names an
+  OysBioQuantumVault and sets the guard runs a Safe transaction only after the vault has approved that exact
+  transaction (its EIP-712 hash, used once). The owners and the threshold sign as before. No owner, no upgrade; one
+  guard serves many Safes.
+- A guarded Safe may have no module and no fallback handler (both act without a Safe transaction), and the guard may
+  not be one of its owners: checked when the vault is named and after every approved transaction.
+- If the vault is lost, the owners sign a removal announcement (EIP-712, checked by the Safe, no Safe nonce used);
+  after the delay fixed at deployment the Safe may remove the guard. The vault can stop an announcement at any time.
+- Three independent reads found 1 critical, 1 high, 2 medium and 6 low issues, among them a gas refund the owners'
+  keys alone could take from the Safe; each was shown by a test and fixed before deployment.
+- Deployed on the Testnet at `0x32ce168ed28702bf45f5335fa951d6f508d6a66b` (block 494,821, removal delay 1 day),
+  source verified (exact match). Trial: a Safe's transfer was refused without the vault, ran after its approval, and
+  the vault stopped an announced removal.
+- Testnet only: not audited. No Mainnet change.
+
 ### OysBioQuantumVault 0.1.1 — 2026-12-09
 
 - Fix from an independent read: `execute` no longer copies the called contract's return data, so a contract that
