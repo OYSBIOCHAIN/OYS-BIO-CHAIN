@@ -58,9 +58,10 @@ A validator leaves the same way, with `vote remove 0x<address>`.
 
 ## Current release
 
-The networks run release 1.0.4 (Linux amd64 binary sha256
-`3e798e230df79fcd799e706387d2e2677d1582b5596c6f16a40d96a0bd12265c`), with the fee vault from Mainnet block 184,000
-and Testnet block 289,000. Its source is published with the release as `oysbio-source-1.0.4.tar.gz` and rebuilds
+The networks run release 1.0.5 (Linux amd64 binary sha256
+`1539c552f87a162786e21bd51dc0fcd80d60d814464917e6e5dcf4e35a2bf851`): release 1.0.4 with a crash fix in Clique header
+verification, the fee vault from Mainnet block 184,000 and Testnet block 289,000 unchanged. Its source is published
+with the release as `oysbio-source-1.0.5.tar.gz` and rebuilds
 byte for byte with the command in the package's `source/BUILD.md`. The CI workflow of this repository rebuilds the
 previous release, 1.0.3 with the OysBio EVM extension (`f99e9ac8f3bf8408c27d59d3e70bf5cff06b62dd1015c3ebfe0f022980f17eaa`),
 from go-ethereum v1.13.15 and the patches in `patches/`. Releases carry checksums; a signed package is not published

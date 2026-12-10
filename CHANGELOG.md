@@ -5,7 +5,23 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Node and network rules
 
-### 1.0.3 + OysBio EVM extension — 2026-11-28 (current)
+### 1.0.5 — 2026-12-10 (current)
+
+- Crash fix in Clique header verification: when a batch of headers from a peer contained one that failed
+  verification, the node still checked the next header against it, and some malformed headers made the verifier
+  panic. The node now refuses the rest of the batch with the first header's error. Found by two independent reviews.
+- No chain rule changes. Installed the same day on every node of both networks, the validators one at a time.
+- Linux amd64 binary sha256 `1539c552f87a162786e21bd51dc0fcd80d60d814464917e6e5dcf4e35a2bf851`, rebuilt from
+  `oysbio-source-1.0.5.tar.gz` ([notes](release/notes/1.0.5.md)).
+
+### 1.0.4 — 2026-12-02
+
+- Fee vault: from Mainnet block 184,000 and Testnet block 289,000 every gas fee goes to the fee vault contract and
+  nothing is burned.
+- Linux amd64 binary sha256 `3e798e230df79fcd799e706387d2e2677d1582b5596c6f16a40d96a0bd12265c`
+  ([notes](release/notes/1.0.4.md)).
+
+### 1.0.3 + OysBio EVM extension — 2026-11-28
 
 - Added PUSH0 (EIP-3855), MCOPY (EIP-5656), TLOAD and TSTORE (EIP-1153) to the London rules, using the unchanged
   go-ethereum implementations (`patches/evm-ext/`).
