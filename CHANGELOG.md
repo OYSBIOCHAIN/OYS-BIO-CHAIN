@@ -5,7 +5,16 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Node and network rules
 
-### 1.0.5 — 2026-12-10 (current)
+### 1.1.0 — 2026-12-10 (current)
+
+- Hybrid validator seal on the Testnet from block 568,000: every block carries an ML-DSA-44 seal (FIPS 204) of its
+  validator next to the secp256k1 seal, and both must verify; the secp256k1 seal must also be in canonical form. The
+  public key of the Testnet validator ships in the release. Every Testnet node needs 1.1.0 before that block.
+- The Mainnet is not scheduled; 1.1.0 and 1.0.5 follow the same Mainnet chain. Includes the crash fix of 1.0.5.
+- Linux amd64 binary sha256 `65f44f85fb21dab5e18011c691699078c71020828370a08db4e5b9ec3aa13305`, rebuilt from
+  `oysbio-source-1.1.0.tar.gz` ([notes](release/notes/1.1.0.md)).
+
+### 1.0.5 — 2026-12-10
 
 - Crash fix in Clique header verification: when a batch of headers from a peer contained one that failed
   verification, the node still checked the next header against it, and some malformed headers made the verifier
