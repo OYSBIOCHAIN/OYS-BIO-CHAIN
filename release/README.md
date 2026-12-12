@@ -47,10 +47,8 @@ sha256sum -c oysbio-node-<version>-mainnet.SHA256SUMS
 ## Becoming a validator
 
 1. Download the package of the right network (practise on the Testnet first), run
-   `oysbio-node.sh init --validator`, make the seal key of the hybrid seal
-   (`bin/oysbio-linux-amd64 oysbio-pqseal new data/pqseal.key > data/pqseal.pub.json`; from the next package `init`
-   does this), start with `--oysbio.pqseal.key data/pqseal.key`, let the node sync, and send the validator address,
-   the enode and `data/pqseal.pub.json` to OysBio. The keys are created on your own server and never leave it.
+   `oysbio-node.sh init --validator` (it makes the validator key and the seal key of the hybrid seal), start the node,
+   let it sync, and send the validator address, the enode and `data/pqseal.pub.json` to OysBio. The keys are created on your own server and never leave it.
 2. OysBio checks the operator and the agreement. One validator key runs on one server only; Testnet keys are never
    used on the Mainnet. Nodes check the hybrid seal against the public keys in the release, so OysBio publishes a
    release with the new public key from a set block before the vote.
@@ -61,11 +59,11 @@ A validator leaves the same way, with `vote remove 0x<address>`.
 
 ## Current release
 
-Both networks run release 1.2.0 (Linux amd64 binary sha256
-`f6407a491e4b2d888259e5354a862456cad681bf558f75ce2b174ee62b8c1e4a`): the hybrid validator seal (ML-DSA-44 next to
+Both networks run release 1.2.1 (Linux amd64 binary sha256
+`e6d6ba916a1d2f0c7acc0764ae7307e121b1fe76e012f27f7c18b3b5875bdf93`). It carries the hybrid validator seal (ML-DSA-44 next to
 secp256k1) from Mainnet block 457,750 and Testnet block 555,000, with the public keys of the three Mainnet validators
-and the Testnet validator. Every node needs 1.2.0 before its network's block. The source is published with each release as `oysbio-source-<version>.tar.gz` and rebuilds
-byte for byte with the command in the package's `source/BUILD.md`. The CI workflow of this repository rebuilds the
+and the Testnet validator, and sends new blocks to every peer at once. Every node needs 1.2.0 or later. The source is
+published with each release as `oysbio-source-<version>.tar.gz` and rebuilds byte for byte with the command in the package's `source/BUILD.md`. The CI workflow of this repository rebuilds the
 previous release, 1.0.3 with the OysBio EVM extension (`f99e9ac8f3bf8408c27d59d3e70bf5cff06b62dd1015c3ebfe0f022980f17eaa`),
 from go-ethereum v1.13.15 and the patches in `patches/`. Releases carry checksums; a signed package is not published
 yet.

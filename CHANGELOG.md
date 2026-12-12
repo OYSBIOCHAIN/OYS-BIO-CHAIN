@@ -5,14 +5,21 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Node and network rules
 
-### Unreleased
+### 1.2.1 — 2026-12-12 (current)
 
+- Block propagation: a node sends a new block in full to all its peers, up to 16, at once; with more than 256 peers the
+  square root rule of go-ethereum takes over again. Before, only the square root of the peers got the block and the
+  others waited 500 ms after the announcement, so a validator with two to four peers often sealed a competing block
+  that lost right away. No chain rule changes: 1.2.1 and 1.2.0 follow the same chain.
 - Node package: `init --validator` also makes the seal key of the hybrid validator seal, and `start` and the systemd unit
-  load it. With the 1.2.0 package, make and load the key by hand as described in `release/README.md`.
+  load it.
 - Node package, Windows: the access list of the key files is set correctly under Windows PowerShell 5.1, so a validator
-  can start there.
+  can start there. `info` shows the node's state again (since 1.0.4 it printed empty values on Windows).
+- Built with Go 1.27.5 (1.2.0: Go 1.27.4) and current `golang.org/x` and protobuf modules.
+- Linux amd64 binary sha256 `e6d6ba916a1d2f0c7acc0764ae7307e121b1fe76e012f27f7c18b3b5875bdf93`, rebuilt from
+  `oysbio-source-1.2.1.tar.gz` ([notes](release/notes/1.2.1.md)).
 
-### 1.2.0 — 2026-12-12 (current)
+### 1.2.0 — 2026-12-12
 
 - Hybrid validator seal on the Mainnet from block 457,750 (12 December 2026, 04:45:43 UTC): the ML-DSA-44 public
   keys of the three Mainnet validators ship in the release. Each validator made its key on its own server; only the
