@@ -58,11 +58,10 @@ A validator leaves the same way, with `vote remove 0x<address>`.
 
 ## Current release
 
-The Testnet runs release 1.1.0 (Linux amd64 binary sha256
-`65f44f85fb21dab5e18011c691699078c71020828370a08db4e5b9ec3aa13305`): release 1.0.5 with the hybrid validator seal,
-scheduled on the Testnet from block 568,000; the Mainnet is not scheduled. The Mainnet runs release 1.0.5
-(`1539c552f87a162786e21bd51dc0fcd80d60d814464917e6e5dcf4e35a2bf851`), which follows the same Mainnet chain as 1.1.0.
-The source is published with each release as `oysbio-source-<version>.tar.gz` and rebuilds
+Both networks run release 1.2.0 (Linux amd64 binary sha256
+`f6407a491e4b2d888259e5354a862456cad681bf558f75ce2b174ee62b8c1e4a`): the hybrid validator seal (ML-DSA-44 next to
+secp256k1) from Mainnet block 457,750 and Testnet block 555,000, with the public keys of the three Mainnet validators
+and the Testnet validator. Every node needs 1.2.0 before its network's block. The source is published with each release as `oysbio-source-<version>.tar.gz` and rebuilds
 byte for byte with the command in the package's `source/BUILD.md`. The CI workflow of this repository rebuilds the
 previous release, 1.0.3 with the OysBio EVM extension (`f99e9ac8f3bf8408c27d59d3e70bf5cff06b62dd1015c3ebfe0f022980f17eaa`),
 from go-ethereum v1.13.15 and the patches in `patches/`. Releases carry checksums; a signed package is not published

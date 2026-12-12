@@ -139,8 +139,8 @@ allocation, is in [`chain/mainnet/contracts.json`](chain/mainnet/contracts.json)
 
 ## Releases and reproducible builds
 
-The Mainnet runs node release **1.0.5** and the Testnet release **1.1.0** (hybrid validator seal from Testnet block
-568,000). Each [release](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases)
+Both networks run node release **1.2.0** (hybrid validator seal from Mainnet block 457,750 and Testnet block
+555,000). Each [release](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases)
 carries the binaries for Linux, macOS and Windows, the operator packages of both networks, `SHA256SUMS` and the full
 source (`oysbio-source-<version>.tar.gz`), which rebuilds the binaries byte for byte with the command in the
 package's `source/BUILD.md`. The [Release workflow](.github/workflows/release.yml) attaches only files that match
@@ -168,8 +168,8 @@ sha256sum oysbio-linux-amd64
 # f99e9ac8f3bf8408c27d59d3e70bf5cff06b62dd1015c3ebfe0f022980f17eaa  (release 1.0.3 with the EVM extension)
 ```
 
-Release 1.0.4 adds the fee vault on top, release 1.0.5 a crash fix in Clique header verification and release 1.1.0
-the hybrid validator seal on the Testnet; rebuild each
+Release 1.0.4 adds the fee vault on top, release 1.0.5 a crash fix in Clique header verification, release 1.1.0
+the hybrid validator seal on the Testnet and release 1.2.0 the same seal on the Mainnet; rebuild each
 from `oysbio-source-<version>.tar.gz` on its release page.
 
 </details>

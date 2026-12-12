@@ -5,7 +5,19 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Node and network rules
 
-### 1.1.0 — 2026-12-10 (current)
+### 1.2.0 — 2026-12-12 (current)
+
+- Hybrid validator seal on the Mainnet from block 457,750 (about 12 December 2026, 04:45 UTC): the ML-DSA-44 public
+  keys of the three Mainnet validators ship in the release. Each validator made its key on its own server; only the
+  public keys are published.
+- The Testnet block moves from 568,000 to 555,000 (the Testnet head was below it when 1.2.0 was built, so no node
+  rewinds). The Testnet carries both seals since that block, 11 December 2026, 21:27 UTC.
+- The seal code is the same as in 1.1.0. Every node of both networks needs 1.2.0 before its network's block: an older
+  Mainnet node stops at block 457,749, an older Testnet node at block 554,999.
+- Linux amd64 binary sha256 `f6407a491e4b2d888259e5354a862456cad681bf558f75ce2b174ee62b8c1e4a`, rebuilt from
+  `oysbio-source-1.2.0.tar.gz` ([notes](release/notes/1.2.0.md)).
+
+### 1.1.0 — 2026-12-10
 
 - Hybrid validator seal on the Testnet from block 568,000: every block carries an ML-DSA-44 seal (FIPS 204) of its
   validator next to the secp256k1 seal, and both must verify; the secp256k1 seal must also be in canonical form. The
