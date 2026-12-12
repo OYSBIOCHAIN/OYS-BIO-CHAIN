@@ -5,9 +5,16 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Node and network rules
 
+### Unreleased
+
+- Node package: `init --validator` also makes the seal key of the hybrid validator seal, and `start` and the systemd unit
+  load it. With the 1.2.0 package, make and load the key by hand as described in `release/README.md`.
+- Node package, Windows: the access list of the key files is set correctly under Windows PowerShell 5.1, so a validator
+  can start there.
+
 ### 1.2.0 — 2026-12-12 (current)
 
-- Hybrid validator seal on the Mainnet from block 457,750 (about 12 December 2026, 04:45 UTC): the ML-DSA-44 public
+- Hybrid validator seal on the Mainnet from block 457,750 (12 December 2026, 04:45:43 UTC): the ML-DSA-44 public
   keys of the three Mainnet validators ship in the release. Each validator made its key on its own server; only the
   public keys are published.
 - The Testnet block moves from 568,000 to 555,000 (the Testnet head was below it when 1.2.0 was built, so no node

@@ -42,7 +42,7 @@ Sebagai service di Linux: lihat `linux/oysbio-node-__NETWORK__.service` dan bagi
 
 ## 3. Validator
 
-Validator adalah mitra resmi; validator yang ada memilih validator baru. Baca **Run a validator** dan **Sentry architecture** di docs.oys.bio sebelum mulai: mesin validator tidak pernah membuka HTTP RPC, hanya menerima peer dari sentry-nya dan validator lain, dan satu kunci hanya berjalan di satu server.
+Validator adalah mitra resmi; validator yang ada memilih validator baru. Baca **Run a validator** dan **Sentry architecture** di docs.oys.bio sebelum mulai: mesin validator tidak pernah membuka HTTP RPC, hanya menerima peer dari sentry-nya dan validator lain, dan satu kunci hanya berjalan di satu server. `init --validator` juga membuat kunci segel untuk segel validator hybrid (`data/pqseal.key`, tidak pernah dibagikan) dan kunci publiknya `data/pqseal.pub.json`, yang dikirim ke OysBio bersama alamat dan enode; `start` memuat kunci segel dengan sendirinya.
 
 ## 4. Upgrade
 

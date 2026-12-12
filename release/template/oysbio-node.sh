@@ -94,6 +94,14 @@ cmd_init() {
       chmod 700 "$DATA_DIR/keystore"
       info "Validator key created. Back up $DATA_DIR/keystore and $DATA_DIR/password.txt offline."
     fi
+    # the ML-DSA-44 seal key of the hybrid validator seal (node 1.2.0 and later): made here, never replaced; only its
+    # public key leaves this server, and a node release must carry it before this validator can seal after the fork
+    if [ ! -f "$DATA_DIR/pqseal.key" ]; then
+      "$BIN" oysbio-pqseal new "$DATA_DIR/pqseal.key" > "$DATA_DIR/pqseal.pub.json" 2>/dev/null || die "Could not create the seal key."
+      chmod 600 "$DATA_DIR/pqseal.key"
+      info "Seal key created ($DATA_DIR/pqseal.key, never shared). Back it up offline with the validator key."
+    fi
+    info "Seal public key        : $DATA_DIR/pqseal.pub.json (send this file with the address and enode)"
     info "Validator address      : $(address)"
     if grep -qi "$(address | cut -c3-)" "$GENESIS"; then
       info "This address is a validator from the genesis block."
@@ -126,6 +134,7 @@ cmd_start() {
       local a; a="$(address)"
       [ -n "$a" ] || die "No validator key. Run: $0 init --validator"
       args+=(--miner.etherbase "$a" --unlock "$a" --password "$DATA_DIR/password.txt")
+      [ -f "$DATA_DIR/pqseal.key" ] && args+=(--oysbio.pqseal.key "$DATA_DIR/pqseal.key")
       if [ -f "$DATA_DIR/HALT" ]; then info "HALT active ($(cat "$DATA_DIR/HALT")): not sealing until $0 resume"; else args+=(--mine); fi
       info "VALIDATOR $a | __NAME__, chain ID $(chain_id) | p2p $P2P_PORT (no HTTP RPC: the key is unlocked)"
       grep -qi "${a#0x}" "$GENESIS" || info "Until the validators vote this address in, the log shows 'unauthorized signer'. That is expected." ;;

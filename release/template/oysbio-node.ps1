@@ -80,7 +80,10 @@ function PublicIp { if ($cfg.NAT -match '^extip:(.+)$') { $Matches[1] } else { '
 function Protect([string]$path) {
     $me = "$env:USERDOMAIN\$env:USERNAME"
     & icacls $path /reset /T /C /Q 2>&1 | Out-Null
-    & icacls $path /inheritance:r /grant:r "${me}:(OI)(CI)F" /C /Q 2>&1 | Out-Null
+    # (OI)(CI) are inheritance flags for folders; on a file they left it with no access at all (found 12 Dec 2026:
+    # password.txt and the seal key could not be read, so a validator on Windows could not start)
+    $perm = if (Test-Path -LiteralPath $path -PathType Container) { '(OI)(CI)F' } else { 'F' }
+    & icacls $path /inheritance:r /grant:r "${me}:$perm" /C /Q 2>&1 | Out-Null
 }
 
 switch ($Command) {
@@ -102,6 +105,19 @@ switch ($Command) {
                 Protect (Join-Path $Data 'keystore'); Protect $pw
                 Say "Validator key created. Back up $Data\keystore and $Data\password.txt offline."
             }
+            # the ML-DSA-44 seal key of the hybrid validator seal (node 1.2.0 and later): made here, never replaced; only its
+            # public key leaves this computer, and a node release must carry it before this validator can seal after the fork
+            $pq = Join-Path $Data 'pqseal.key'
+            $pqPub = Join-Path $Data 'pqseal.pub.json'
+            if (-not (Test-Path $pq)) {
+                $out = Run-Bin @('oysbio-pqseal', 'new', $pq)
+                $json = [regex]::Match($out, '(?s)\{.*\}').Value
+                if (-not $json) { Fail 'Could not create the seal key.' }
+                [IO.File]::WriteAllText($pqPub, $json + "`n")
+                Protect $pq
+                Say "Seal key created ($pq, never shared). Back it up offline with the validator key."
+            }
+            Say "Seal public key        : $pqPub (send this file with the address and enode)"
             Say "Validator address      : $(Address)"
             Say 'Send this address and the enode below to the OysBio team. Existing validators vote it in.'
         }
@@ -127,6 +143,7 @@ switch ($Command) {
                 $addr = Address
                 if (-not $addr) { Fail 'No validator key. Run: .\oysbio-node.ps1 init -Validator' }
                 $a += @('--miner.etherbase', $addr, '--unlock', $addr, '--password', (Join-Path $Data 'password.txt'))
+                if (Test-Path (Join-Path $Data 'pqseal.key')) { $a += @('--oysbio.pqseal.key', (Join-Path $Data 'pqseal.key')) }
                 if (Test-Path (Join-Path $Data 'HALT')) { Say "HALT active ($((Get-Content -Raw (Join-Path $Data 'HALT')).Trim())): not sealing until .\oysbio-node.ps1 resume" } else { $a += '--mine' }
                 Say "VALIDATOR $addr | __NAME__, chain ID $(ChainId) (no HTTP RPC: the key is unlocked)"
             }

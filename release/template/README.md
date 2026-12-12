@@ -56,7 +56,7 @@ The node connects to the seed nodes in `network/peers.txt` and to `EXTRA_PEERS`.
 
 | Command | What it does |
 | --- | --- |
-| `init [--validator]` | Prepare the data folder (and a validator key) |
+| `init [--validator]` | Prepare the data folder (and a validator key with its seal key, `data/pqseal.key`) |
 | `start` | Run the node |
 | `import <file>` | With the node stopped: import a chain snapshot (`.rlp` or `.rlp.gz`); every block is executed and checked |
 | `info` | Block, safe block, peers, validators online, enode |
@@ -79,7 +79,7 @@ For an RPC node set `ROLE=rpc`, keep `HTTP_ADDR=127.0.0.1` and put nginx or Cadd
 
 ## 3. Validators
 
-Validators are authorized partners; the current validators vote a new one in. Read **Run a validator** and **Sentry architecture** on docs.oys.bio before you start: the validator machine never opens HTTP RPC, accepts peers only from its sentries and the other validators, and runs one key on one server only.
+Validators are authorized partners; the current validators vote a new one in. Read **Run a validator** and **Sentry architecture** on docs.oys.bio before you start: the validator machine never opens HTTP RPC, accepts peers only from its sentries and the other validators, and runs one key on one server only. `init --validator` also makes the seal key of the hybrid validator seal (`data/pqseal.key`, never shared) and its public key `data/pqseal.pub.json`, which you send to OysBio with the address and the enode; `start` loads the seal key by itself.
 
 ## 4. Upgrades
 

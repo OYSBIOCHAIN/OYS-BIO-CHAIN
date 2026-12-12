@@ -47,10 +47,13 @@ sha256sum -c oysbio-node-<version>-mainnet.SHA256SUMS
 ## Becoming a validator
 
 1. Download the package of the right network (practise on the Testnet first), run
-   `oysbio-node.sh init --validator`, let the node sync, and send the validator address and enode to OysBio. The key
-   is created on your own server and never leaves it.
+   `oysbio-node.sh init --validator`, make the seal key of the hybrid seal
+   (`bin/oysbio-linux-amd64 oysbio-pqseal new data/pqseal.key > data/pqseal.pub.json`; from the next package `init`
+   does this), start with `--oysbio.pqseal.key data/pqseal.key`, let the node sync, and send the validator address,
+   the enode and `data/pqseal.pub.json` to OysBio. The keys are created on your own server and never leave it.
 2. OysBio checks the operator and the agreement. One validator key runs on one server only; Testnet keys are never
-   used on the Mainnet.
+   used on the Mainnet. Nodes check the hybrid seal against the public keys in the release, so OysBio publishes a
+   release with the new public key from a set block before the vote.
 3. The existing validators vote the address in (`oysbio-node.sh vote add 0x<address>`). The vote and the new validator
    appear on the Validators page of the explorer; the new validator starts sealing once more than half have voted.
 
