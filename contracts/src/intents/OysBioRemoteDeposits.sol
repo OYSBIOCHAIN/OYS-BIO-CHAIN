@@ -85,8 +85,10 @@ interface IRemoteWarp {
 /// connects to. The ETH that reaches it (or the wrapped ETH Across pays a contract) can only be sent on as its terms say,
 /// in full and in one transaction: through Across to the recipient on the destination chain at no less than the
 /// terms' minimum, or through the OysBio bridge to the address on OysBio Chain; or, after the deadline, back to the
-/// refund address. Nobody provides liquidity of their own: Across relayers fill at their quoted fee, and the caller of
-/// execute only picks the relay parameters of a fresh quote and pays the gas.
+/// refund address. Nobody provides liquidity of their own: Across relayers fill at their quoted fee. Only the relayer of
+/// the factory (the quote service) executes: it picks the relay parameters of a fresh quote and pays the gas. An open
+/// caller could name itself the exclusive relayer at exactly the minimum and keep the rest (OYS-267). The refund after
+/// the deadline is open to anyone, so a relayer that does nothing can only delay a deposit, never keep it.
 /// @dev No owner, no upgrade, no fee. After execute it holds nothing of the deposit; ETH sent here later (or by mistake)
 /// goes to the refund address through refund(), a token through refundToken().
 contract RemoteDepositAccount is ReentrancyGuard {
@@ -109,10 +111,12 @@ contract RemoteDepositAccount is ReentrancyGuard {
     /// @notice the Hyperlane domain of OysBio Chain
     uint32 public immutable homeDomain;
     bytes32 public immutable termsHash;
+    /// @notice the factory that made this address: the only caller of execute, and it answers only to its relayer
+    address public immutable factory;
 
     bool public done;
 
-    /// @param caller who executed (and paid the gas)
+    /// @param caller the factory, called by its relayer (who pays the gas)
     /// @param amountIn the ETH sent on (all of it)
     /// @param amountOut what the recipient gets: the Across output amount, or the amount bridged
     /// @param messageId the bridge message (WARP), or zero (ACROSS: the deposit is found by this transaction)
@@ -127,6 +131,7 @@ contract RemoteDepositAccount is ReentrancyGuard {
         warp = warp_;
         homeDomain = homeDomain_;
         termsHash = termsHash_;
+        factory = msg.sender;
     }
 
     /// @dev deposits, the unwrapping of wrapped ETH, and a payout of an unfilled Across deposit sent here
@@ -139,8 +144,9 @@ contract RemoteDepositAccount is ReentrancyGuard {
 
     /// @notice Sends all the ETH held here (wrapped ETH is unwrapped first) as the terms say. For ACROSS, `q` is a fresh
     /// Across quote for this amount; for WARP it is ignored and msg.value pays the bridge fee, what is not needed going
-    /// back to the caller.
+    /// back to the caller. Only through the factory, by its relayer.
     function execute(RemoteTerms calldata t, AcrossQuote calldata q) external payable nonReentrant withTerms(t) returns (uint256 amountOut) {
+        require(msg.sender == factory, "RemoteDeposit: only through the factory");
         require(!done, "RemoteDeposit: already executed");
         require(block.timestamp <= t.deadline, "RemoteDeposit: expired");
         _checkTerms(t);
@@ -259,18 +265,23 @@ contract RemoteDepositAccount is ReentrancyGuard {
 
 /// @title OysBio remote deposit addresses
 /// @notice On the chain the OysBio bridge connects to (Base): computes the deposit address of a quote before it exists,
-/// deploys it when funds arrive, and executes or refunds it. Holds nothing and has no owner.
+/// deploys it when funds arrive, and executes or refunds it. Holds nothing and has no owner. Only `relayer`, fixed here,
+/// may execute; refunds are open to anyone.
 contract OysBioRemoteDeposits {
     IAcrossSpokePool public immutable spokePool;
     address public immutable wrappedNative;
     IRemoteWarp public immutable warp;
     uint32 public immutable homeDomain;
+    /// @notice the key of the quote service, the only one that may execute deposit addresses (never change where they pay)
+    address public immutable relayer;
 
     event AccountDeployed(address indexed account, bytes32 indexed termsHash);
 
     /// @param warp_ the native warp route of the OysBio bridge on this chain (address(0): Across transfers only)
     /// @param homeDomain_ the Hyperlane domain of OysBio Chain
-    constructor(IAcrossSpokePool spokePool_, IRemoteWarp warp_, uint32 homeDomain_) {
+    /// @param relayer_ the key of the quote service
+    constructor(IAcrossSpokePool spokePool_, IRemoteWarp warp_, uint32 homeDomain_, address relayer_) {
+        require(relayer_ != address(0), "OysBioRemoteDeposits: no relayer");
         require(address(spokePool_).code.length > 0, "OysBioRemoteDeposits: spoke pool is not a contract");
         address wrapped = spokePool_.wrappedNativeToken();
         require(wrapped.code.length > 0, "OysBioRemoteDeposits: no wrapped coin");
@@ -282,6 +293,7 @@ contract OysBioRemoteDeposits {
         wrappedNative = wrapped;
         warp = warp_;
         homeDomain = homeDomain_;
+        relayer = relayer_;
     }
 
     function termsHashOf(RemoteTerms calldata t) public pure returns (bytes32) {
@@ -304,9 +316,10 @@ contract OysBioRemoteDeposits {
         return RemoteDepositAccount(payable(account_));
     }
 
-    /// @notice Executes the deposit address of `t`. Only what is left of this call's own msg.value comes back to the
+    /// @notice Executes the deposit address of `t`; only the relayer. Only what is left of this call's own msg.value comes back to the
     /// caller: ETH sent to this factory by mistake is not handed to whoever calls next.
     function execute(RemoteTerms calldata t, AcrossQuote calldata q) external payable returns (address) {
+        require(msg.sender == relayer, "OysBioRemoteDeposits: only the relayer");
         uint256 held = address(this).balance - msg.value;
         RemoteDepositAccount account = deploy(t);
         account.execute{value: msg.value}(t, q);

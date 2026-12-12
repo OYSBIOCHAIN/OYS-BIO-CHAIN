@@ -47,8 +47,11 @@ interface IShieldPoolAsset {
 /// @notice One per quote, at an address known before it exists (CREATE2 from its terms). What reaches it, from a
 /// wallet, from the bridge or from a private withdrawal of the privacy pool, can only be swapped through the OysBio DeFi
 /// pools at or above the quoted minimum and delivered as the terms say, in one transaction, or sent back to the refund
-/// address after the deadline. Nobody provides liquidity of their own: the price is the pools' price at execution, and
-/// the caller of execute only chooses the path and pays the gas.
+/// address after the deadline. Nobody provides liquidity of their own: the price is the pools' price at execution. Only
+/// the relayer of the factory (the quote service) executes: it chooses the path, sets the least it accepts at that moment
+/// (never below the terms' minimum) and pays the gas. An open caller could route through a pool of its own and keep the
+/// difference between the minimum and the market (OYS-267). The refund after the deadline is open to anyone, so a
+/// relayer that does nothing can only delay a deposit, never keep it.
 /// @dev No owner, no upgrade, no fee. After execute it holds nothing of the deposit; a coin or token sent here later
 /// (or by mistake) goes to the refund address through refund().
 contract RouterDepositAccount is ReentrancyGuard {
@@ -66,10 +69,12 @@ contract RouterDepositAccount is ReentrancyGuard {
     IShieldEntrypoint public immutable entrypoint;
     IShieldPool public immutable privacyPool;
     bytes32 public immutable termsHash;
+    /// @notice the factory that made this address: the only caller of execute, and it answers only to its relayer
+    address public immutable factory;
 
     bool public done;
 
-    /// @param caller who executed (and paid the gas)
+    /// @param caller the factory, called by its relayer (who pays the gas)
     /// @param amountIn what was swapped (all of the token in held here)
     /// @param amountOut what was delivered
     event Executed(bytes32 indexed termsHash, address indexed caller, uint256 amountIn, uint256 amountOut, bytes32 messageId);
@@ -84,6 +89,7 @@ contract RouterDepositAccount is ReentrancyGuard {
         entrypoint = entrypoint_;
         privacyPool = privacyPool_;
         termsHash = termsHash_;
+        factory = msg.sender;
     }
 
     /// @dev deposits in the native coin, the router's payout of the coin, and the privacy pool's ragequit payment
@@ -95,11 +101,15 @@ contract RouterDepositAccount is ReentrancyGuard {
     }
 
     /// @notice Swaps all of `tokenIn` held here along `path` (empty when tokenIn equals tokenOut) and delivers at least
-    /// `minAmountOut` of `tokenOut` as the terms say. msg.value pays the bridge fee of a BRIDGE action; what is not
-    /// needed goes back to the caller.
-    function execute(DepositTerms calldata t, address[] calldata path) external payable nonReentrant withTerms(t) returns (uint256 amountOut) {
+    /// `minOut` of `tokenOut` as the terms say. `minOut` is the relayer's limit for this moment, close to the pools' price,
+    /// and never below the terms' `minAmountOut`: a swap placed around this one can take at most that small distance, not
+    /// the whole slippage of the quote. msg.value pays the bridge fee of a BRIDGE action; what is not needed goes back to
+    /// the caller. Only through the factory, by its relayer.
+    function execute(DepositTerms calldata t, address[] calldata path, uint256 minOut) external payable nonReentrant withTerms(t) returns (uint256 amountOut) {
+        require(msg.sender == factory, "RouterDeposit: only through the factory");
         require(!done, "RouterDeposit: already executed");
         require(block.timestamp <= t.deadline, "RouterDeposit: expired");
+        require(minOut >= t.minAmountOut, "RouterDeposit: limit below the terms");
         _checkTerms(t);
         done = true;
 
@@ -113,9 +123,9 @@ contract RouterDepositAccount is ReentrancyGuard {
             amountOut = amountIn;
             if (receiver != address(this)) IERC20(t.tokenIn).safeTransfer(receiver, amountIn);
         } else {
-            amountOut = _swap(t, path, amountIn, receiver);
+            amountOut = _swap(t, path, amountIn, minOut, receiver);
         }
-        require(amountOut >= t.minAmountOut, "RouterDeposit: below the minimum out");
+        require(amountOut >= minOut, "RouterDeposit: below the minimum out");
 
         uint256 budget = msg.value;
         bytes32 messageId;
@@ -207,25 +217,24 @@ contract RouterDepositAccount is ReentrancyGuard {
     }
 
     /// @dev Swaps `amountIn` of the token in along `path`; returns what `to` received of the token out.
-    function _swap(DepositTerms calldata t, address[] calldata path, uint256 amountIn, address to) private returns (uint256 out) {
-        uint256 n = path.length;
-        require(n >= 2, "RouterDeposit: path too short");
+    function _swap(DepositTerms calldata t, address[] calldata path, uint256 amountIn, uint256 minOut, address to) private returns (uint256 out) {
+        require(path.length >= 2, "RouterDeposit: path too short");
         require(path[0] == (t.tokenIn == NATIVE ? wrappedNative : t.tokenIn), "RouterDeposit: path must start at the token in");
-        require(path[n - 1] == (t.tokenOut == NATIVE ? wrappedNative : t.tokenOut), "RouterDeposit: path must end at the token out");
+        require(path[path.length - 1] == (t.tokenOut == NATIVE ? wrappedNative : t.tokenOut), "RouterDeposit: path must end at the token out");
         if (t.tokenOut == NATIVE) {
             uint256 before = address(this).balance;
             IERC20(t.tokenIn).forceApprove(address(router), amountIn);
-            router.swapExactTokensForETHSupportingFeeOnTransferTokens(amountIn, t.minAmountOut, path, address(this), t.deadline);
+            router.swapExactTokensForETHSupportingFeeOnTransferTokens(amountIn, minOut, path, address(this), t.deadline);
             IERC20(t.tokenIn).forceApprove(address(router), 0);
             out = address(this).balance - before;
         } else {
             IERC20 tokenOut = IERC20(t.tokenOut);
             uint256 before = tokenOut.balanceOf(to);
             if (t.tokenIn == NATIVE) {
-                router.swapExactETHForTokensSupportingFeeOnTransferTokens{value: amountIn}(t.minAmountOut, path, to, t.deadline);
+                router.swapExactETHForTokensSupportingFeeOnTransferTokens{value: amountIn}(minOut, path, to, t.deadline);
             } else {
                 IERC20(t.tokenIn).forceApprove(address(router), amountIn);
-                router.swapExactTokensForTokensSupportingFeeOnTransferTokens(amountIn, t.minAmountOut, path, to, t.deadline);
+                router.swapExactTokensForTokensSupportingFeeOnTransferTokens(amountIn, minOut, path, to, t.deadline);
                 IERC20(t.tokenIn).forceApprove(address(router), 0);
             }
             out = tokenOut.balanceOf(to) - before;
@@ -257,23 +266,28 @@ contract RouterDepositAccount is ReentrancyGuard {
 
 /// @title OysBio router deposit addresses
 /// @notice Computes the deposit address of a quote before it exists, deploys it when funds arrive, and executes or
-/// refunds it. Holds nothing and has no owner.
+/// refunds it. Holds nothing and has no owner. Only `relayer`, fixed here, may execute; refunds are open to anyone. A new
+/// relayer key means a new factory: quotes live for minutes, and earlier addresses stay refundable.
 contract OysBioRouterDeposits {
     IRouterDepositsRouter public immutable router;
     address public immutable wrappedNative;
     IShieldEntrypoint public immutable entrypoint;
     IShieldPool public immutable privacyPool;
+    /// @notice the key of the quote service, the only one that may execute deposit addresses (never change where they pay)
+    address public immutable relayer;
 
     event AccountDeployed(address indexed account, bytes32 indexed termsHash);
 
-    constructor(IRouterDepositsRouter router_, IShieldEntrypoint entrypoint_, IShieldPool privacyPool_) {
+    constructor(IRouterDepositsRouter router_, IShieldEntrypoint entrypoint_, IShieldPool privacyPool_, address relayer_) {
         require(address(router_).code.length > 0, "OysBioRouterDeposits: router is not a contract");
+        require(relayer_ != address(0), "OysBioRouterDeposits: no relayer");
         address wrapped = router_.WETH();
         require(wrapped != address(0), "OysBioRouterDeposits: router without wrapped coin");
         router = router_;
         wrappedNative = wrapped;
         entrypoint = entrypoint_;
         privacyPool = privacyPool_;
+        relayer = relayer_;
     }
 
     function termsHashOf(DepositTerms calldata t) public pure returns (bytes32) {
@@ -296,12 +310,13 @@ contract OysBioRouterDeposits {
         return RouterDepositAccount(payable(account_));
     }
 
-    /// @notice Executes the deposit address of `t` along `path`. Only what is left of this call's own msg.value comes
-    /// back to the caller: a coin sent to this factory by mistake is not handed to whoever calls next.
-    function execute(DepositTerms calldata t, address[] calldata path) external payable returns (address) {
+    /// @notice Executes the deposit address of `t` along `path` for at least `minOut`; only the relayer. Only what is left
+    /// of this call's own msg.value comes back to the caller: a coin sent to this factory by mistake is not handed on.
+    function execute(DepositTerms calldata t, address[] calldata path, uint256 minOut) external payable returns (address) {
+        require(msg.sender == relayer, "OysBioRouterDeposits: only the relayer");
         uint256 held = address(this).balance - msg.value;
         RouterDepositAccount account = deploy(t);
-        account.execute{value: msg.value}(t, path);
+        account.execute{value: msg.value}(t, path, minOut);
         uint256 back = address(this).balance - held;
         if (back > 0) {
             (bool ok, ) = payable(msg.sender).call{value: back}("");
@@ -310,6 +325,7 @@ contract OysBioRouterDeposits {
         return address(account);
     }
 
+    /// @notice Open to anyone after the deadline (or after execution): it only ever pays `refundTo`.
     function refund(DepositTerms calldata t) external returns (address) {
         RouterDepositAccount account = deploy(t);
         account.refund(t);

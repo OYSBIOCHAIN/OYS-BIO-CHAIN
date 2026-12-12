@@ -382,6 +382,14 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Contracts
 
+- 2026-12-12: the deposit address factories of OysBio Intents (`OysBioRouterDeposits`, `OysBioIntentDeposits`,
+  `OysBioRemoteDeposits`) execute only for one relayer, fixed when the factory is deployed; a refund after the deadline
+  stays open to anyone. Before, anyone could execute a paid deposit address, choose the swap path and keep the
+  difference between the quoted minimum and the market. The relayer also sends its own limit for each swap, never below
+  the quote's minimum. The Testnet runs `OysBioRouterDeposits` `0xa49582aabd5ef4124bc058aa4a7e9d72df6fdd34` since block
+  576,260. The two
+  retired factories stay verified on the Testnet explorer; their quotes are only refunded. Testnet only; tested on a
+  local OysBio chain, with Foundry fuzz tests and a mutation run (14 of 14 caught).
 - 2026-11-30: `OysBioRouterDeposits` (the router mode of OysBio Intents) added, with tests on a local OysBio chain
   (`test/router-deposits.test.mjs`) and Foundry fuzz tests (`foundry/test/RouterDeposits.t.sol`); built for the paris EVM.
 - 2026-11-29: OysBio Intents contracts added (see above), with tests on a local OysBio chain (`test/intents.test.mjs`)

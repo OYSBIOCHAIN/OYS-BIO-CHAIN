@@ -46,10 +46,11 @@ struct DepositTerms {
 
 /// @title OysBio Intents deposit address
 /// @notice One per quote, at an address known before it exists (CREATE2 from its terms): the user, a bridge, or a
-/// privacy pool withdrawal sends the coin or token there; anyone may then execute it with a solver's signed offer,
-/// which swaps through OysBio Intents only at or above the quoted minimum and delivers as the terms say, in one
-/// transaction. After the deadline anyone may refund what it holds to `refundTo`. It never holds anything the terms
-/// do not send somewhere.
+/// privacy pool withdrawal sends the coin or token there; the relayer of the factory (the quote service) then executes it
+/// with a solver's signed offer, which swaps through OysBio Intents only at or above the quoted minimum and delivers as
+/// the terms say, in one transaction. Nobody else may execute: whoever picks the offer could otherwise settle at exactly
+/// the minimum and keep the difference to the market (OYS-267). After the deadline anyone may refund what it holds to
+/// `refundTo`, so a relayer that does nothing can only delay a deposit, never keep it.
 contract IntentDepositAccount is ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -63,6 +64,8 @@ contract IntentDepositAccount is ReentrancyGuard {
     IShieldEntrypoint public immutable entrypoint;
     IShieldPool public immutable privacyPool;
     bytes32 public immutable termsHash;
+    /// @notice the factory that made this address: the only caller of execute, and it answers only to its relayer
+    address public immutable factory;
 
     /// @dev digest of the payload this account is executing right now (its ERC-1271 signature covers only that)
     bytes32 private pending;
@@ -77,6 +80,7 @@ contract IntentDepositAccount is ReentrancyGuard {
         entrypoint = entrypoint_;
         privacyPool = privacyPool_;
         termsHash = termsHash_;
+        factory = msg.sender;
     }
 
     /// @dev deposits in the native coin, and the native payout before it is shielded
@@ -89,9 +93,11 @@ contract IntentDepositAccount is ReentrancyGuard {
 
     /// @notice Settles the deposit: the solver's offer must give `tokenOut` for `tokenIn` held here, at or above
     /// `minAmountOut`. The offer may take less than is held (at least `minAmountIn`): a coin or token sent here just before
-    /// cannot void every offer (OYS-274); what the offer does not take stays here for refund() to `refundTo`. When `tokenIn` equals `tokenOut` no swap is needed and `solver` is ignored. msg.value may pay a
-    /// bridge fee; what is not needed goes back to the caller.
+    /// cannot void every offer (OYS-274); what the offer does not take stays here for refund() to `refundTo`. When
+    /// `tokenIn` equals `tokenOut` no swap is needed and `solver` is ignored. msg.value may pay a bridge fee; what is not
+    /// needed goes back to the caller. Only through the factory, by its relayer.
     function execute(DepositTerms calldata t, OysBioIntents.Signed calldata solver) external payable nonReentrant withTerms(t) {
+        require(msg.sender == factory, "IntentDeposit: only through the factory");
         require(!done, "IntentDeposit: already executed");
         require(block.timestamp <= t.deadline, "IntentDeposit: expired");
         _checkTerms(t);
@@ -227,19 +233,24 @@ contract IntentDepositAccount is ReentrancyGuard {
 
 /// @title OysBio Intents deposit addresses
 /// @notice Computes the deposit address of a quote before it exists, deploys it when funds arrive, and executes or
-/// refunds it. Holds nothing and has no owner.
+/// refunds it. Holds nothing and has no owner. Only `relayer`, fixed here, may execute; refunds are open to anyone. A new
+/// relayer key means a new factory: quotes live for minutes, and earlier addresses stay refundable.
 contract OysBioIntentDeposits {
     OysBioIntents public immutable verifier;
     IShieldEntrypoint public immutable entrypoint;
     IShieldPool public immutable privacyPool;
+    /// @notice the key of the quote service, the only one that may execute deposit addresses (never change where they pay)
+    address public immutable relayer;
 
     event AccountDeployed(address indexed account, bytes32 indexed termsHash);
 
-    constructor(OysBioIntents verifier_, IShieldEntrypoint entrypoint_, IShieldPool privacyPool_) {
+    constructor(OysBioIntents verifier_, IShieldEntrypoint entrypoint_, IShieldPool privacyPool_, address relayer_) {
         require(address(verifier_).code.length > 0, "OysBioIntentDeposits: verifier is not a contract");
+        require(relayer_ != address(0), "OysBioIntentDeposits: no relayer");
         verifier = verifier_;
         entrypoint = entrypoint_;
         privacyPool = privacyPool_;
+        relayer = relayer_;
     }
 
     function termsHashOf(DepositTerms calldata t) public pure returns (bytes32) {
@@ -263,6 +274,7 @@ contract OysBioIntentDeposits {
     }
 
     function execute(DepositTerms calldata t, OysBioIntents.Signed calldata solver) external payable returns (address) {
+        require(msg.sender == relayer, "OysBioIntentDeposits: only the relayer");
         IntentDepositAccount account = deploy(t);
         account.execute{value: msg.value}(t, solver);
         // the account returned what was left of msg.value to this factory: pass it on
@@ -274,6 +286,7 @@ contract OysBioIntentDeposits {
         return address(account);
     }
 
+    /// @notice Open to anyone after the deadline (or after execution): it only ever pays `refundTo`.
     function refund(DepositTerms calldata t) external returns (address) {
         IntentDepositAccount account = deploy(t);
         account.refund(t);
