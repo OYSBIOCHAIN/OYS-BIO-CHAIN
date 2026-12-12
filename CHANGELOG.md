@@ -103,6 +103,18 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## OysBio DeFi
 
+### NFT market version 2 — 2026-12-13
+
+- `OysBioNFTMarketV2` 2.0.0 replaces `OysBioNFTMarket` 1.2.0 on both networks; [nft.oys.bio](https://nft.oys.bio) and the
+  Market page use it. The guardian Safe (3 of 4 signatures on the Mainnet) can stop new listings and sales at once; only
+  the 48-hour Treasury timelock starts the market again. Cancelling and withdrawing always work.
+- A listing keeps the market fee and the creator royalty of the moment it was made. A later rise of either does not
+  reach that sale; a later cut does.
+- The fee (2%, at most 5%), the royalty limit (10%) and the admin do not change. Version 1 was never used on the
+  Mainnet. On the Testnet, list again anything that was for sale.
+- For integrations: the getter `listings` returns `seller, expires, feeBps, royaltyBps, price` (version 1: `seller, price,
+  expires`). Functions for users and the events `Listed`, `Cancelled` and `Sold` are unchanged.
+
 ### Portfolio and market prices — 2026-12-02
 
 - The Portfolio page of the app (app.oys.bio/portfolio): what an address holds on OysBio Chain, Ethereum, Base,

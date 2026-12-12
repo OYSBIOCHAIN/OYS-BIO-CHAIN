@@ -57,10 +57,11 @@ contract OysBioNFTMarketV2 is ReentrancyGuard {
     event Credited(address indexed account, uint256 amount);
     event Withdrawn(address indexed account, uint256 amount);
     event FeeChanged(address indexed recipient, uint16 bps);
-    event PausedSet(bool paused);
+    event Paused(address indexed by);
+    event Unpaused(address indexed by);
     event AdminProposed(address indexed admin);
-    event AdminChanged(address indexed admin);
-    event GuardianChanged(address indexed guardian);
+    event AdminChanged(address indexed previousAdmin, address indexed newAdmin);
+    event GuardianChanged(address indexed previousGuardian, address indexed newGuardian);
 
     error NotAdmin();
     error IsPaused();
@@ -86,9 +87,9 @@ contract OysBioNFTMarketV2 is ReentrancyGuard {
         feeRecipient = feeRecipient_;
         feeBps = feeBps_;
         guardian = guardian_;
-        emit AdminChanged(admin_);
+        emit AdminChanged(address(0), admin_);
         emit FeeChanged(feeRecipient_, feeBps_);
-        emit GuardianChanged(guardian_);
+        emit GuardianChanged(address(0), guardian_);
     }
 
     modifier onlyAdmin() {
@@ -187,22 +188,22 @@ contract OysBioNFTMarketV2 is ReentrancyGuard {
         emit FeeChanged(recipient, bps);
     }
 
-    function setPaused(bool p) external onlyAdmin {
-        paused = p;
-        emit PausedSet(p);
-    }
-
     /// @notice Stop new listings and sales at once (guardian or admin, OYS-266); only the admin unpauses.
     function pause() external {
         if (msg.sender != guardian && msg.sender != admin) revert NotGuardian();
         paused = true;
-        emit PausedSet(true);
+        emit Paused(msg.sender);
+    }
+
+    function unpause() external onlyAdmin {
+        paused = false;
+        emit Unpaused(msg.sender);
     }
 
     function setGuardian(address g) external onlyAdmin {
         if (g == address(0)) revert ZeroAddress();
+        emit GuardianChanged(guardian, g);
         guardian = g;
-        emit GuardianChanged(g);
     }
 
     /// @notice Two-step admin change: the new admin accepts.
@@ -213,9 +214,9 @@ contract OysBioNFTMarketV2 is ReentrancyGuard {
 
     function acceptAdmin() external {
         if (msg.sender != pendingAdmin || msg.sender == address(0)) revert NotAdmin();
+        emit AdminChanged(admin, msg.sender);
         admin = msg.sender;
         pendingAdmin = address(0);
-        emit AdminChanged(msg.sender);
     }
 
     // internal
