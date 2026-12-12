@@ -18,6 +18,7 @@ contract OysBioClaim {
 
     event Claimed(address indexed account, uint256 amount, uint256 totalForAccount);
     event Swept(address indexed to, uint256 amount);
+    event ClaimedTo(address indexed account, address indexed to, uint256 amount);
 
     error ZeroRoot();
     error ZeroSweepTo();
@@ -27,6 +28,7 @@ contract OysBioClaim {
     error ClaimEnded();
     error TooEarly();
     error TransferFailed();
+    error ZeroRecipient();
 
     constructor(bytes32 root, uint256 start, uint256 launchPct, uint256[] memory releaseTimes_, uint256 sweepAfter_, address sweepTo_) payable {
         if (root == bytes32(0)) revert ZeroRoot();
@@ -89,7 +91,19 @@ contract OysBioClaim {
         return vestedOf(amount, block.timestamp) - claimed[account];
     }
 
+    // anyone may claim for a listed account; the coins go only to that account
     function claim(address account, uint256 amount, bytes32[] calldata proof) external returns (uint256 sent) {
+        sent = _claim(account, account, amount, proof);
+    }
+
+    // the listed account itself sends its coins to another address, for a wallet that cannot receive OYS (OYS-273)
+    function claimTo(address to, uint256 amount, bytes32[] calldata proof) external returns (uint256 sent) {
+        if (to == address(0)) revert ZeroRecipient();
+        sent = _claim(msg.sender, to, amount, proof);
+        emit ClaimedTo(msg.sender, to, sent);
+    }
+
+    function _claim(address account, address to, uint256 amount, bytes32[] calldata proof) private returns (uint256 sent) {
         if (swept) revert ClaimEnded();
         if (!verify(account, amount, proof)) revert InvalidProof();
         sent = vestedOf(amount, block.timestamp) - claimed[account];
@@ -97,7 +111,7 @@ contract OysBioClaim {
         uint256 total = claimed[account] + sent;
         claimed[account] = total;
         totalClaimed += sent;
-        (bool ok, ) = account.call{value: sent}("");
+        (bool ok, ) = to.call{value: sent}("");
         if (!ok) revert TransferFailed();
         emit Claimed(account, sent, total);
     }

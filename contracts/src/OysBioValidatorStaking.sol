@@ -24,11 +24,15 @@ import {ReentrancyGuard} from "oz54/utils/ReentrancyGuard.sol";
 /// Clique cannot read this contract: activation and removal here follow the validator votes on the
 /// chain, which the registrar and the explorer check against the signer set.
 contract OysBioValidatorStaking is ReentrancyGuard {
-    string public constant VERSION = "1.2.0";
+    string public constant VERSION = "1.3.0";
     uint256 public constant YEAR = 365 days;
     uint256 public constant MAX_APR_BPS = 5000;
     uint256 public constant MAX_VALIDATORS_LIMIT = 50;
     uint256 public constant MAX_NAME_BYTES = 64;
+    /// @notice Candidates that may wait at once, kept apart from the validator slots (OYS-270): with
+    /// the queue as long as the slots, ten throwaway bonds could hold off every new candidate; now
+    /// that takes MAX_PENDING bonds, and the registrar can still reject any candidate at once.
+    uint256 public constant MAX_PENDING = 50;
     uint256 public constant MAX_TERMS = 4;
     uint256 public constant MAX_TERM = 10 * 365 days;
 
@@ -259,7 +263,7 @@ contract OysBioValidatorStaking is ReentrancyGuard {
         if (v.status != Status.None && v.status != Status.Withdrawn) revert AlreadyRegistered(msg.sender);
         address holder = operatorOfSigner[signer];
         if (holder != address(0)) revert SignerTaken(signer, holder);
-        if (pendingCount >= maxValidators) revert QueueFull();
+        if (pendingCount >= MAX_PENDING) revert QueueFull();
         if (!_known[msg.sender]) {
             _known[msg.sender] = true;
             _operators.push(msg.sender);

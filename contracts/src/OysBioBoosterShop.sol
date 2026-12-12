@@ -21,13 +21,17 @@ interface IOysBioMiningBoost {
 /// A booster is bought with the payment token (a stablecoin), or granted by the operator for a
 /// payment made outside the chain (the reference of that payment is recorded in the event).
 /// Buying the same booster again extends it; a stronger one replaces a weaker one from now; a
-/// weaker one cannot be bought while a stronger one is running.
+/// weaker one cannot be bought while a stronger one is running. Only the holder may replace its own
+/// running booster: a gift for someone else may start or extend one, never cut a longer one short.
+/// The operator grants at most `maxGrantsPerDay` boosters a day, and ownership moves in two steps
+/// (OYS-272).
 contract OysBioBoosterShop is ReentrancyGuard {
     using SafeERC20 for IERC20;
 
-    string public constant VERSION = "1.0.0";
+    string public constant VERSION = "1.1.0";
     uint256 public constant MAX_TIERS = 16;
     uint256 public constant MAX_DURATION_BLOCKS = 3_153_600; // 365 days of 10-second blocks or less
+    uint256 public constant MAX_GRANTS_PER_DAY_LIMIT = 1000;
 
     struct Tier {
         uint256 price; // in payment-token units
@@ -40,6 +44,9 @@ contract OysBioBoosterShop is ReentrancyGuard {
     IERC20 public immutable paymentToken;
 
     address public owner;
+    address public pendingOwner;
+    uint256 public maxGrantsPerDay = 10; // operator grants per UTC day; the owner can change it
+    mapping(uint256 => uint256) public grantsOnDay; // day number (timestamp / 1 days) => grants
     address public operator;
     address public treasury;
     bool public paused;
@@ -51,6 +58,8 @@ contract OysBioBoosterShop is ReentrancyGuard {
     event TreasuryChanged(address indexed previousTreasury, address indexed newTreasury);
     event OperatorChanged(address indexed previousOperator, address indexed newOperator);
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+    event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner);
+    event MaxGrantsPerDayChanged(uint256 previousLimit, uint256 newLimit);
     event Paused(address indexed by);
     event Unpaused(address indexed by);
 
@@ -62,6 +71,10 @@ contract OysBioBoosterShop is ReentrancyGuard {
     error TierInactive(uint256 tier);
     error BadTier();
     error WeakerThanActive(uint256 activeBps, uint256 tierBps);
+    error ReplacesBooster(address account, uint256 activeBps, uint256 tierBps);
+    error GrantLimit(uint256 maxGrantsPerDay);
+    error NotPendingOwner(address caller);
+    error BadLimit();
 
     constructor(IOysBioMiningBoost mining_, IERC20 paymentToken_, address owner_, address operator_, address treasury_) {
         if (address(mining_) == address(0) || address(paymentToken_) == address(0) || owner_ == address(0) || treasury_ == address(0)) {
@@ -121,7 +134,11 @@ contract OysBioBoosterShop is ReentrancyGuard {
         Tier memory t = tier(id);
         if (!t.active) revert TierInactive(id);
         uint256 bps;
-        (bps, until) = quote(account, id);
+        (bps, until) = quote(account, id); // refuses a weaker tier while a stronger one runs
+        if (account != msg.sender) {
+            (uint32 curBps, uint64 curUntil) = mining.boosts(account);
+            if (block.number < curUntil && curBps > 10_000 && t.boostBps != curBps) revert ReplacesBooster(account, curBps, t.boostBps);
+        }
         paymentToken.safeTransferFrom(msg.sender, treasury, t.price);
         mining.setBoost(account, bps, until);
         emit Purchased(msg.sender, account, id, t.price, bps, until);
@@ -132,6 +149,10 @@ contract OysBioBoosterShop is ReentrancyGuard {
     function grant(uint256 id, address account, bytes32 paymentRef) external whenNotPaused returns (uint256 until) {
         if (msg.sender != operator) revert NotOperator(msg.sender);
         if (account == address(0)) revert ZeroAddress();
+        uint256 day = block.timestamp / 1 days;
+        uint256 n = grantsOnDay[day] + 1;
+        if (n > maxGrantsPerDay) revert GrantLimit(maxGrantsPerDay);
+        grantsOnDay[day] = n;
         Tier memory t = tier(id);
         if (!t.active) revert TierInactive(id);
         uint256 bps;
@@ -175,10 +196,25 @@ contract OysBioBoosterShop is ReentrancyGuard {
         operator = newOperator;
     }
 
+    /// @notice Operator grants allowed per UTC day (0 stops grants).
+    function setMaxGrantsPerDay(uint256 limit) external onlyOwner {
+        if (limit > MAX_GRANTS_PER_DAY_LIMIT) revert BadLimit();
+        emit MaxGrantsPerDayChanged(maxGrantsPerDay, limit);
+        maxGrantsPerDay = limit;
+    }
+
+    /// @notice Step one of two: the new owner takes over only by calling acceptOwnership.
     function transferOwnership(address newOwner) external onlyOwner {
         if (newOwner == address(0)) revert ZeroAddress();
-        emit OwnershipTransferred(owner, newOwner);
-        owner = newOwner;
+        pendingOwner = newOwner;
+        emit OwnershipTransferStarted(owner, newOwner);
+    }
+
+    function acceptOwnership() external {
+        if (msg.sender != pendingOwner) revert NotPendingOwner(msg.sender);
+        emit OwnershipTransferred(owner, msg.sender);
+        owner = msg.sender;
+        pendingOwner = address(0);
     }
 
     function pause() external {

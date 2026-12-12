@@ -87,8 +87,9 @@ contract IntentDepositAccount is ReentrancyGuard {
         _;
     }
 
-    /// @notice Settles the deposit: the solver's offer must give `tokenOut` for all of `tokenIn` held here, at or above
-    /// `minAmountOut`. When `tokenIn` equals `tokenOut` no swap is needed and `solver` is ignored. msg.value may pay a
+    /// @notice Settles the deposit: the solver's offer must give `tokenOut` for `tokenIn` held here, at or above
+    /// `minAmountOut`. The offer may take less than is held (at least `minAmountIn`): a coin or token sent here just before
+    /// cannot void every offer (OYS-274); what the offer does not take stays here for refund() to `refundTo`. When `tokenIn` equals `tokenOut` no swap is needed and `solver` is ignored. msg.value may pay a
     /// bridge fee; what is not needed goes back to the caller.
     function execute(DepositTerms calldata t, OysBioIntents.Signed calldata solver) external payable nonReentrant withTerms(t) {
         require(!done, "IntentDeposit: already executed");
@@ -126,7 +127,9 @@ contract IntentDepositAccount is ReentrancyGuard {
                 "IntentDeposit: offer must give one token and take one"
             );
             require(s.give[0].token == t.tokenOut && s.take[0].token == t.tokenIn, "IntentDeposit: offer for other tokens");
-            require(s.take[0].amount == credited, "IntentDeposit: offer for another amount");
+            uint256 taken = s.take[0].amount;
+            require(taken <= credited && taken >= t.minAmountIn && taken > 0, "IntentDeposit: offer for another amount");
+            credited = taken;
             amountOut = s.give[0].amount;
             require(amountOut >= t.minAmountOut, "IntentDeposit: below the minimum out");
             p.give = new OysBioIntents.Amount[](1);

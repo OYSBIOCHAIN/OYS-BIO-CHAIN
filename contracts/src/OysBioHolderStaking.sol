@@ -10,11 +10,12 @@ import {ReentrancyGuard} from "oz54/utils/ReentrancyGuard.sol";
 /// to new positions. Rewards come from a reward pool kept apart from the stakes (the Holder staking
 /// rewards allocation, funded through its timelock): `rewardPool() = balance - totalStaked`, so a stake
 /// never pays a reward and the admin can only withdraw what lies above the stakes and the rewards already
-/// earned. What the pool cannot pay stays owed to the staker and is paid once the pool is funded.
+/// earned, booked or not (OYS-268: `reservedRewards()` adds the rewards earned since each position was
+/// last booked, kept as a running sum so no loop over the stakers is needed). What the pool cannot pay stays owed to the staker and is paid once the pool is funded.
 /// The guardian can pause new stakes; unstaking and claiming always work. The admin (the 48-hour
 /// timelock) can end the rewards with at least 30 days of notice, and never before the end of any lock.
 contract OysBioHolderStaking is ReentrancyGuard {
-    string public constant VERSION = "1.0.0";
+    string public constant VERSION = "1.1.0";
     uint256 public constant YEAR = 365 days;
     uint256 public constant MAX_APR_BPS = 3000;
     uint256 public constant MAX_LOCK = 5 * 365 days;
@@ -48,6 +49,11 @@ contract OysBioHolderStaking is ReentrancyGuard {
     uint256 public totalPaid;
     uint256 public rewardsEnd; // 0 = rewards run until the admin sets an end
     uint256 public maxLockUntil;
+    // Running sums over the open positions, so the rewards earned but not yet booked can be counted
+    // without a loop (OYS-268): rateSum = sum of amount x aprBps, rateTimeSum = sum of amount x aprBps x
+    // lastAccrual. Earned and not booked at time t = (rateSum x t - rateTimeSum) / (10_000 x YEAR).
+    uint256 public rateSum;
+    uint256 public rateTimeSum;
 
     Plan[] private _plans;
     mapping(address => Position[]) private _positions;
@@ -128,6 +134,9 @@ contract OysBioHolderStaking is ReentrancyGuard {
             lastAccrual: uint64(block.timestamp), aprBps: p.aprBps, plan: uint8(plan), closed: false
         });
         totalStaked += msg.value;
+        uint256 rate = msg.value * p.aprBps;
+        rateSum += rate;
+        rateTimeSum += rate * block.timestamp;
         if (lockUntil > maxLockUntil) maxLockUntil = lockUntil;
         emit Staked(msg.sender, id, plan, msg.value, p.aprBps, lockUntil);
     }
@@ -149,6 +158,9 @@ contract OysBioHolderStaking is ReentrancyGuard {
         // Rewards are taken while this stake still counts as a stake, so they can only come from the pool.
         uint256 paid = _takeRewards(msg.sender, id, p);
         amount = p.amount;
+        uint256 rate = amount * p.aprBps;
+        rateSum -= rate;
+        rateTimeSum -= rate * p.lastAccrual;
         p.amount = 0;
         p.closed = true;
         totalStaked -= amount;
@@ -171,6 +183,22 @@ contract OysBioHolderStaking is ReentrancyGuard {
     /// @notice OYS available for rewards: the balance above the stakes.
     function rewardPool() public view returns (uint256) {
         return address(this).balance - totalStaked;
+    }
+
+    /// @notice Rewards earned by open positions since they were last booked (rounded up, so the
+    /// reserve never falls short of the sum of the positions).
+    function unbookedRewards() public view returns (uint256) {
+        uint256 end = block.timestamp;
+        if (rewardsEnd != 0 && rewardsEnd < end) end = rewardsEnd;
+        uint256 a = rateSum * end;
+        if (a <= rateTimeSum) return 0;
+        uint256 d = 10_000 * YEAR;
+        return (a - rateTimeSum + d - 1) / d;
+    }
+
+    /// @notice Rewards the pool must keep for the stakers: booked and not yet booked.
+    function reservedRewards() public view returns (uint256) {
+        return totalOwed + unbookedRewards();
     }
 
     /// @notice Most rewards a year can cost with the cap full at the highest open rate.
@@ -211,11 +239,12 @@ contract OysBioHolderStaking is ReentrancyGuard {
         emit RewardsEndChanged(end);
     }
 
-    /// @notice Withdraws pool OYS that is neither a stake nor an earned reward.
+    /// @notice Withdraws pool OYS that is neither a stake nor an earned reward, booked or not (OYS-268).
     function withdrawRewardPool(address payable to, uint256 amount) external onlyAdmin nonReentrant {
         if (to == address(0)) revert ZeroAddress();
         uint256 pool = rewardPool();
-        uint256 free = pool > totalOwed ? pool - totalOwed : 0;
+        uint256 reserved = reservedRewards();
+        uint256 free = pool > reserved ? pool - reserved : 0;
         if (amount > free) revert NotEnoughPool(amount, free);
         emit RewardPoolWithdrawn(to, amount);
         (bool ok,) = to.call{value: amount}("");
@@ -271,7 +300,10 @@ contract OysBioHolderStaking is ReentrancyGuard {
         uint256 add = _earned(p);
         uint256 end = block.timestamp;
         if (rewardsEnd != 0 && rewardsEnd < end) end = rewardsEnd;
-        if (end > p.lastAccrual) p.lastAccrual = uint64(end);
+        if (end > p.lastAccrual) {
+            if (p.amount > 0) rateTimeSum += uint256(p.amount) * p.aprBps * (end - p.lastAccrual);
+            p.lastAccrual = uint64(end);
+        }
         if (add > 0) {
             p.owed += uint128(add);
             totalOwed += add;
