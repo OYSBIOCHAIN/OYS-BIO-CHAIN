@@ -24,9 +24,10 @@ There is no bug bounty programme at this time.
 
 | Component | Supported |
 | --- | --- |
-| Node: 1.0.4 (Linux amd64 sha256 `3e798e23…265c`) | yes, the version running on both networks |
-| Node: earlier releases | no: they cannot follow either network after the fee vault became active |
-| OysBio Wallet | reported in its own repository, [OYSBIOCHAIN/OYS-BIO-EXTENSIONS](https://github.com/OYSBIOCHAIN/OYS-BIO-EXTENSIONS) |
+| Node: 1.2.1 (Linux amd64 sha256 `e6d6ba91…df93`) | yes, the version running on both networks |
+| Node: 1.2.0 | follows both networks; update to 1.2.1 |
+| Node: earlier releases | no: they cannot follow either network since the hybrid validator seal became active |
+| OysBio Wallet, the explorer and the apps, oys.bio | reported here |
 | `@oysbio/sdk` | reported in its own repository, [OYSBIOCHAIN/OYS-BIO-SDK](https://github.com/OYSBIOCHAIN/OYS-BIO-SDK) |
 | Contracts | the deployed versions listed in `chain/<network>/contracts.json` |
 
