@@ -24,8 +24,9 @@ There is no bug bounty programme at this time.
 
 | Component | Supported |
 | --- | --- |
-| Node: 1.3.0 (Linux amd64 sha256 `0011b7b4…90b5`) | yes, the version running on both networks |
-| Node: earlier releases | no: they stop at the allocation change (Mainnet block 520,000, Testnet block 612,800) |
+| Node: 1.3.1 (Linux amd64 sha256 `415a5983…515b`) | yes, the version running on both networks |
+| Node: 1.3.0 | follows the same chain; please update to 1.3.1 |
+| Node: releases before 1.3.0 | no: they stop at the allocation change (Mainnet block 520,000, Testnet block 612,800) |
 | OysBio Wallet, the explorer and the apps, oys.bio | reported here |
 | `@oysbio/sdk` | reported in its own repository, [OYSBIOCHAIN/OYS-BIO-SDK](https://github.com/OYSBIOCHAIN/OYS-BIO-SDK) |
 | Contracts | the deployed versions listed in `chain/<network>/contracts.json` |
@@ -34,8 +35,8 @@ There is no bug bounty programme at this time.
 
 Every change goes through an internal security review; a summary of the current revision is published at
 [oys.bio/security](https://oys.bio/security). The internal review is not an independent audit. Independent reviews of
-the consensus patches, the EVM extension and the vesting contract are required before Network Launch and will be
-published here when they are done.
+the consensus patches, the EVM extension, the vesting contract, and the release contract with its price reserve are
+required before Network Launch and will be published here when they are done.
 
 ## Finality
 

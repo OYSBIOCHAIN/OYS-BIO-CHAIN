@@ -19,7 +19,7 @@ interface IReserveWoys is IERC20 {
     function withdraw(uint256 amount) external;
 }
 
-/// @title OysBio price reserve (tokenomics v3, testnet trial)
+/// @title OysBio price reserve (tokenomics v3)
 /// @notice Holds dollars (a 6-decimal stablecoin) and the project's pool tokens, and has three jobs:
 ///  - it buys OYS from anyone at $0.50 (`sell`), as long as it has dollars;
 ///  - it buys in the pool itself whenever the pool price is under $0.50 (`defend`, anyone may call it);
@@ -28,11 +28,14 @@ interface IReserveWoys is IERC20 {
 /// There is no owner and no withdrawal function: dollars leave only against OYS, at $0.50 each, and the pool tokens
 /// never leave. `capacity()` is the number of OYS that the pool and the reserve together can take without the pool price
 /// going under $0.50; OysBioRelease never lets more than that out of staking.
-/// All prices are in the stablecoin: if that coin loses its value, so does the floor.
+/// All prices are in the stablecoin: if that coin loses its value, so does the floor; if its issuer freezes it, nothing here
+/// can be sold or defended. So that a worthless coin cannot empty the reserve, at most `dailyLimit` OYS are sold a day
+/// (UTC, both prices together), and the guardian can pause these sales. The guardian can do nothing else: the purchases at
+/// $0.50, `defend` and the exits from staking cannot be paused.
 contract OysBioPriceReserve is ReentrancyGuard {
     using SafeERC20 for IERC20;
 
-    string public constant VERSION = "1.0.0";
+    string public constant VERSION = "1.1.0";
     uint256 private constant ONE = 1e18;
     /// @notice Dollars (6 decimals) the reserve pays for one OYS, and the pool price it defends.
     uint256 public constant FLOOR_PRICE = 500_000;
@@ -46,14 +49,20 @@ contract OysBioPriceReserve is ReentrancyGuard {
     IReserveWoys public immutable woys;
     IReservePair public immutable pair;
     bool private immutable _oysIsToken0;
+    address public immutable guardian;
+    /// @notice The most OYS sold in one day (UTC).
+    uint256 public immutable dailyLimit;
 
     /// @notice OYS of the liquidity allocation kept here, sold only at `REFILL_PRICE`.
     uint256 public refill;
+    bool public paused; // only the sales, `buy` and `buyRefill`
+    mapping(uint256 utcDay => uint256 oys) public soldOn;
 
     event Bought(address indexed seller, uint256 oys, uint256 usdPaid);
     event Sold(address indexed buyer, uint256 oys, uint256 usdPaid, bool fromRefill);
     event Defended(address indexed caller, uint256 usdPaid, uint256 oys);
     event RefillAdded(address indexed from, uint256 oys);
+    event Paused(bool paused);
 
     error ZeroAddress();
     error BadPair();
@@ -61,17 +70,22 @@ contract OysBioPriceReserve is ReentrancyGuard {
     error ZeroAmount();
     error NotEnoughDollars(uint256 needed, uint256 available);
     error NotEnoughStock(uint256 wanted, uint256 available);
+    error NotToday(uint256 wanted, uint256 left);
+    error NotGuardian(address caller);
     error PriceLimit(uint256 usdAmount, uint256 limit);
     error TooExpensive();
     error UnexpectedTransfer();
     error TransferFailed();
 
-    constructor(address usd_, address woys_, address pair_) {
-        if (usd_ == address(0) || woys_ == address(0) || pair_ == address(0)) revert ZeroAddress();
+    constructor(address usd_, address woys_, address pair_, address guardian_, uint256 dailyLimit_) {
+        if (usd_ == address(0) || woys_ == address(0) || pair_ == address(0) || guardian_ == address(0)) revert ZeroAddress();
+        if (dailyLimit_ == 0) revert ZeroAmount();
         if (IERC20Metadata(usd_).decimals() != 6) revert BadDecimals();
         usd = IERC20(usd_);
         woys = IReserveWoys(woys_);
         pair = IReservePair(pair_);
+        guardian = guardian_;
+        dailyLimit = dailyLimit_;
         address t0 = IReservePair(pair_).token0();
         address t1 = IReservePair(pair_).token1();
         _oysIsToken0 = t0 == woys_;
@@ -81,6 +95,13 @@ contract OysBioPriceReserve is ReentrancyGuard {
     /// @dev Only unwrapped WOYS comes in as a plain transfer; OYS for sale comes through `sell` or `addRefill`.
     receive() external payable {
         if (msg.sender != address(woys)) revert UnexpectedTransfer();
+    }
+
+    /// @notice Stops and starts `buy` and `buyRefill`, nothing else.
+    function setPaused(bool on) external {
+        if (msg.sender != guardian) revert NotGuardian(msg.sender);
+        paused = on;
+        emit Paused(on);
     }
 
     // ---- trading ----
@@ -144,6 +165,11 @@ contract OysBioPriceReserve is ReentrancyGuard {
         return address(this).balance - refill;
     }
 
+    /// @notice OYS that can still be sold today (UTC), at both prices together; 0 while the sales are paused.
+    function leftToday() public view returns (uint256) {
+        return paused ? 0 : dailyLimit - soldOn[block.timestamp / 1 days];
+    }
+
     function poolReserves() public view returns (uint256 oys, uint256 dollars) {
         (uint112 r0, uint112 r1,) = pair.getReserves();
         (oys, dollars) = _oysIsToken0 ? (uint256(r0), uint256(r1)) : (uint256(r1), uint256(r0));
@@ -180,6 +206,9 @@ contract OysBioPriceReserve is ReentrancyGuard {
 
     function _sellTo(uint256 oys, uint256 price, uint256 maxUsd, bool fromRefill) internal returns (uint256 usdIn) {
         if (oys == 0) revert ZeroAmount();
+        uint256 left = leftToday();
+        if (oys > left) revert NotToday(oys, left);
+        soldOn[block.timestamp / 1 days] += oys;
         usdIn = Math.mulDiv(oys, price, ONE, Math.Rounding.Ceil);
         if (usdIn > maxUsd) revert PriceLimit(usdIn, maxUsd);
         usd.safeTransferFrom(msg.sender, address(this), usdIn);

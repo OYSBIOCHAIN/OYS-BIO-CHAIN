@@ -11,7 +11,7 @@ interface IPriceReserve {
     function capacity() external view returns (uint256);
 }
 
-/// @title OysBio release (tokenomics v3, testnet trial)
+/// @title OysBio release (tokenomics v3)
 /// @notice Every OYS that is not free yet sits here: the tokens of the private and public sale buyers, every other
 /// allocation, and whatever holders stake themselves.
 ///  - Release: a grant is released on fixed days after the listing, for a sale buyer 20% on the listing day and the rest
@@ -22,11 +22,14 @@ interface IPriceReserve {
 ///  - Exit: released tokens stay staked until their owner asks for them. Requests are served in order, sale buyers first,
 ///    everybody else after them, and only while the OYS outside staking stay within what the pool and the price reserve
 ///    can take at $0.50 (`OysBioPriceReserve.capacity`). When there is room, the tokens arrive in the same transaction.
-///  - While a request waits it can be bought: a buyer pays the owner directly, at the owner's price and never under
-///    $0.60, and the tokens stay staked in the buyer's name, so nothing reaches the market. Sale buyers sell first here
-///    too, as long as they ask no more than $1.20.
-/// The admin only loads the grants and then opens the contract once; before that nothing can leave it. After that the only
-/// role left is the guardian, who can pause new stakes and purchases; requests, exits and cancellations cannot be paused.
+///  - While a request waits its owner can offer it: a buyer pays the owner, at the owner's price and never under $0.60, and
+///    the tokens stay staked in the buyer's name, so nothing reaches the market. Without a price a request is not for sale.
+///    Sale buyers sell first here too, as long as they offer at no more than $1.20.
+///  - If the dollar of the reserve breaks (its balance cannot be read), nobody leaves for 30 days; after that the gate is
+///    open, so a broken dollar can never keep the holders' own coins here.
+/// The list of the grants and the size of the reward pool are fixed when the contract is made (`Plan`): the admin can only
+/// load exactly that list, and then open the contract once; before that nothing can leave it. After that the only role left
+/// is the guardian, who can pause new stakes and purchases; requests, exits and cancellations cannot be paused.
 /// From the opening until the listing (at most 90 days) holders can stake, and an allocation whose release starts on the
 /// listing day can already pay its first part out as stakes (`payStaked`: mining rewards); nothing leaves before the listing.
 contract OysBioRelease is ReentrancyGuard {
@@ -42,9 +45,17 @@ contract OysBioRelease is ReentrancyGuard {
         address owner;
         Kind kind;
         uint16 initialBps; // part released on the start day
-        uint16 parts; // equal daily parts for the rest (0 = everything on the start day)
+        uint16 parts; // equal daily parts for the rest; 0 only if everything is released on the start day
         uint32 startDay; // days after the listing
         uint128 amount;
+    }
+
+    /// @dev What the admin will load. hash: from 0, for every grant in order, keccak256(abi.encode(hash, grant)).
+    struct Plan {
+        uint256 count;
+        uint256 total;
+        bytes32 hash;
+        uint256 rewards; // OYS in the reward pool at the opening, at least
     }
 
     struct Position {
@@ -63,16 +74,18 @@ contract OysBioRelease is ReentrancyGuard {
     struct Request {
         uint256 position;
         uint128 amount; // still waiting
-        uint128 ask; // dollars (6 decimals) for one OYS, at least MIN_ASK
+        uint128 ask; // dollars (6 decimals) for one OYS, at least MIN_ASK; 0 = not for sale
     }
 
-    string public constant VERSION = "1.1.0";
+    string public constant VERSION = "1.2.0";
     uint256 public constant APR_BPS = 700;
     uint256 public constant MIN_ASK = 600_000;
     /// @notice While a sale buyer waits at this price or less, nobody else's request can be bought.
     uint256 public constant FIRST_ASK = 2 * MIN_ASK;
     uint256 public constant MIN_REQUEST = 10 ether;
     uint256 public constant MAX_LISTING_DELAY = 90 days;
+    /// @notice After this time without a readable dollar the gate is open.
+    uint256 public constant BROKEN_DOLLAR_DELAY = 30 days;
     uint256 private constant ONE = 1e18;
     uint256 private constant RAY = 1e27;
     uint256 private constant PUSH_GAS = 50_000;
@@ -88,13 +101,20 @@ contract OysBioRelease is ReentrancyGuard {
     IERC20 public immutable usd;
     address public immutable admin;
     address public immutable guardian;
+    uint256 public immutable planCount;
+    uint256 public immutable planTotal;
+    bytes32 public immutable planHash;
+    uint256 public immutable planRewards;
     uint256 private immutable _ratePerSecond; // RAY
 
     uint64 public listingAt; // 0 until opened
     bool public paused;
     uint64 private _lastAccrual;
+    uint64 public brokenSince; // since when the capacity of the reserve cannot be read (0 = it can)
     uint256 public rewardPool;
-    uint256 public assigned; // before the opening: what the grants and the reward pool need
+    uint256 public assigned; // sum of the grants loaded
+    bytes32 public loadedHash; // hash of the grants loaded, as in Plan
+    uint256 private _booked; // OYS here that belong to a position, the reward pool or `owed`
     uint256 public earning; // sum of the balances that earn
     uint256 public index;
     uint256 public owedTotal; // released, but the owner's contract refused the transfer
@@ -130,6 +150,8 @@ contract OysBioRelease is ReentrancyGuard {
     error NotGuardian(address caller);
     error AlreadyOpen();
     error NotOpen();
+    error WrongPlace(uint256 from, uint256 loaded);
+    error NotThePlan();
     error GateClosed(uint256 outside, uint256 capacity);
     error EnforcedPause();
     error NotOwner(address caller);
@@ -137,8 +159,8 @@ contract OysBioRelease is ReentrancyGuard {
     error RequestTooSmall(uint256 amount, uint256 min);
     error AskTooLow(uint256 ask, uint256 min);
     error BuyersFirst();
-    error PriceLimit(uint256 usdAmount, uint256 limit);
-    error NothingBought();
+    error OnlyAllocations();
+    error BoughtTooLittle(uint256 bought, uint256 min);
     error MoreGasNeeded();
     error TransferFailed();
 
@@ -147,9 +169,9 @@ contract OysBioRelease is ReentrancyGuard {
         _;
     }
 
-    constructor(uint256 supply_, uint256 day_, address reserve_, address admin_, address guardian_) {
+    constructor(uint256 supply_, uint256 day_, address reserve_, address admin_, address guardian_, Plan memory plan) {
         if (reserve_ == address(0) || admin_ == address(0) || guardian_ == address(0)) revert ZeroAddress();
-        if (supply_ == 0) revert BadConfig("supply");
+        if (plan.count == 0 || plan.total + plan.rewards > supply_) revert BadConfig("plan");
         if (day_ == 0 || day_ > 1 days || (block.chainid == MAINNET_CHAIN_ID && day_ != 1 days)) revert BadConfig("day");
         supply = supply_;
         day = day_;
@@ -157,22 +179,29 @@ contract OysBioRelease is ReentrancyGuard {
         usd = IERC20(IPriceReserve(reserve_).usd());
         admin = admin_;
         guardian = guardian_;
+        planCount = plan.count;
+        planTotal = plan.total;
+        planHash = plan.hash;
+        planRewards = plan.rewards;
         _ratePerSecond = (RAY * APR_BPS) / 10_000 / (365 * day_);
     }
 
     // ---- before the listing ----
 
-    /// @notice Loads grants. The OYS may come with the call or be here already; `open` checks that everything is covered.
-    /// Only before the opening; a grant can never be changed.
-    function grant(Grant[] calldata list) external payable onlyAdmin {
-        if (listingAt != 0) revert AlreadyOpen();
-        uint256 sum;
+    /// @notice Loads the next grants of the plan. `from` is the number loaded so far, so a batch can neither be loaded twice
+    /// nor out of order. With the last one, number, total and hash must be those of the plan; before that no OYS are
+    /// accepted, so a wrong list never holds coins: make a new contract. A grant can never be changed.
+    function grant(uint256 from, Grant[] calldata list) external onlyAdmin {
+        if (from != _positions.length) revert WrongPlace(from, _positions.length);
+        uint256 sum = assigned;
+        bytes32 hash = loadedHash;
         for (uint256 i; i < list.length; ++i) {
             Grant calldata g = list[i];
             if (g.owner == address(0)) revert ZeroAddress();
             if (g.amount == 0) revert ZeroAmount();
-            if (g.kind == Kind.Open || g.initialBps > 10_000) revert BadConfig("grant");
+            if (g.kind == Kind.Open || g.initialBps > 10_000 || (g.parts == 0) != (g.initialBps == 10_000)) revert BadConfig("grant");
             sum += g.amount;
+            hash = keccak256(abi.encode(hash, g));
             uint256 id = _newPosition(g.owner, g.kind);
             Position storage p = _positions[id];
             p.initialBps = g.initialBps;
@@ -183,21 +212,33 @@ contract OysBioRelease is ReentrancyGuard {
             if (g.kind == Kind.Sale) earning += g.amount;
             emit Granted(id, g.owner, g.kind, g.amount, g.initialBps, g.startDay, g.parts);
         }
-        assigned += sum;
+        assigned = sum;
+        loadedHash = hash;
+        if (loaded() && (_positions.length != planCount || sum != planTotal || hash != planHash)) revert NotThePlan();
     }
 
-    /// @dev Before the opening the allocations may be sent here; afterwards a plain transfer would be lost, so it is refused.
+    /// @notice Whether exactly the grants of the plan are here. Only then may the OYS come.
+    function loaded() public view returns (bool) {
+        return _positions.length >= planCount;
+    }
+
+    /// @dev Between the last grant and the opening the allocations may be sent here; after it `fundRewards` takes coins. A node
+    /// release that writes balances does not ask this function: it may only be planned once `loaded` is true.
     receive() external payable {
         if (listingAt != 0) revert AlreadyOpen();
+        if (!loaded()) revert NotThePlan();
     }
 
-    /// @notice Fixes the listing time, once. Everything here that is not a grant becomes the reward pool. Refused if the
-    /// grants are not covered, or if the OYS outside are already more than pool and reserve can take.
+    /// @notice Fixes the listing time, once. Refused if the plan is not loaded or not covered, reward pool included, or if
+    /// the OYS outside are already more than pool and reserve can take. What is here beyond the plan goes to the reward pool:
+    /// the grants are exactly the plan, so more coins can only be a gift, and refusing them would let anybody block the opening.
     function open(uint64 listingAt_) external onlyAdmin {
         if (listingAt != 0) revert AlreadyOpen();
         if (listingAt_ < block.timestamp || listingAt_ > block.timestamp + MAX_LISTING_DELAY) revert BadConfig("listing");
-        if (address(this).balance < assigned) revert BadConfig("not covered");
-        rewardPool = address(this).balance - assigned;
+        if (!loaded()) revert NotThePlan();
+        if (address(this).balance < planTotal + planRewards) revert BadConfig("not covered");
+        _booked = address(this).balance;
+        rewardPool = address(this).balance - planTotal;
         emit RewardsFunded(msg.sender, rewardPool);
         uint256 out = outside();
         uint256 cap = reserve.capacity();
@@ -207,13 +248,16 @@ contract OysBioRelease is ReentrancyGuard {
         emit Opened(listingAt_, out, cap);
     }
 
-    /// @notice Adds to the pool that pays the 7% a year. Anyone may; it never comes back out except as rewards.
-    function fundRewards() external payable {
-        if (msg.value == 0) revert ZeroAmount();
+    /// @notice Adds to the pool that pays the 7% a year. Anyone may; it never comes back out except as rewards. OYS that came
+    /// here without a call (put into the balance by a node release, for example) go to the pool with it.
+    function fundRewards() external payable nonReentrant {
         if (listingAt == 0) revert NotOpen();
+        uint256 amount = address(this).balance - _booked;
+        if (amount == 0) revert ZeroAmount();
         _accrue();
-        rewardPool += msg.value;
-        emit RewardsFunded(msg.sender, msg.value);
+        _booked += amount;
+        rewardPool += amount;
+        emit RewardsFunded(msg.sender, amount);
     }
 
     function setPaused(bool on) external {
@@ -235,23 +279,24 @@ contract OysBioRelease is ReentrancyGuard {
         if (account == address(0)) revert ZeroAddress();
         if (msg.value == 0) revert ZeroAmount();
         _accrue();
+        _booked += msg.value;
         id = _addOpen(account, msg.value);
         emit Staked(id, account, msg.value);
     }
 
-    /// @notice Pays released tokens of your own position to `account` without taking them out: they go on staked, in the
-    /// account's name. Mining and validator rewards, grants and airdrops are paid this way, so they need no room at the gate.
+    /// @notice Pays released tokens of an allocation (Kind.Other) to `account` without taking them out: they go on staked, in
+    /// the account's name. Mining and validator rewards, grants and airdrops are paid this way, so they need no room at the
+    /// gate. Sale buyers and holders cannot pass staked tokens on: they leave through the queue or sell in it.
     function payStaked(uint256 id, address account, uint256 amount) external nonReentrant returns (uint256 to) {
         Position storage p = _own(id);
+        if (p.kind != Kind.Other) revert OnlyAllocations();
         if (listingAt == 0) revert NotOpen();
         if (account == address(0)) revert ZeroAddress();
         if (amount == 0) revert ZeroAmount();
         _accrue();
-        _settle(p);
         uint256 can = _available(p);
         if (amount > can) revert NotAvailable(amount, can);
         p.balance -= uint128(amount);
-        if (p.kind != Kind.Other) earning -= amount;
         to = _addOpen(account, amount);
         emit PaidStaked(id, to, account, amount);
     }
@@ -259,8 +304,8 @@ contract OysBioRelease is ReentrancyGuard {
     // ---- leaving ----
 
     /// @notice Asks for released tokens. If the gate has room they arrive at once, otherwise the request waits its turn and
-    /// keeps earning. `amount` = max uint256 asks for everything released; `ask` is the price at which a buyer may take the
-    /// tokens while they wait (0 = $0.60).
+    /// keeps earning. `amount` = max uint256 asks for everything released; `ask` is the price, in dollars with 6 decimals for
+    /// one OYS and at least $0.60, at which a buyer may take the tokens while they wait (0 = they are not for sale).
     function requestExit(uint256 id, uint256 amount, uint256 ask) external nonReentrant returns (uint256 request) {
         Position storage p = _own(id);
         if (!_listed()) revert NotOpen();
@@ -272,8 +317,7 @@ contract OysBioRelease is ReentrancyGuard {
         if (amount > can) revert NotAvailable(amount, can);
         // less than the minimum only to empty a position, and only once at a time
         if (amount < MIN_REQUEST && (amount != can || p.queued != 0)) revert RequestTooSmall(amount, MIN_REQUEST);
-        if (ask == 0) ask = MIN_ASK;
-        if (ask < MIN_ASK || ask > type(uint128).max) revert AskTooLow(ask, MIN_ASK);
+        _checkAsk(ask);
         uint256 q = p.kind == Kind.Sale ? 0 : 1;
         request = _requests.length;
         _requests.push(Request({position: id, amount: uint128(amount), ask: uint128(ask)}));
@@ -298,14 +342,12 @@ contract OysBioRelease is ReentrancyGuard {
         emit ExitCancelled(request, amount);
     }
 
-    function setAsk(uint256 request, uint256 ask) external {
+    /// @notice Offers a waiting request at another price, or no longer (0).
+    function setAsk(uint256 request, uint256 ask) external nonReentrant {
         Request storage r = _requests[request];
         Position storage p = _own(r.position);
-        if (ask < MIN_ASK || ask > type(uint128).max) revert AskTooLow(ask, MIN_ASK);
-        if (_first(p, r.ask)) waitingFirst -= r.amount;
-        if (_first(p, ask)) waitingFirst += r.amount;
-        r.ask = uint128(ask);
-        emit AskChanged(request, ask);
+        _checkAsk(ask);
+        _setAsk(request, r, p, ask);
     }
 
     /// @notice Serves the queue as far as the gate allows, at most `maxSteps` requests. Places of requests that were
@@ -315,28 +357,38 @@ contract OysBioRelease is ReentrancyGuard {
         return _process(maxSteps);
     }
 
-    /// @notice Buys waiting tokens straight from their owners, in the order given, up to `amount` OYS and `maxUsd` dollars.
-    /// The tokens stay staked, in the buyer's name. Requests that are gone are skipped.
-    function buyFromQueue(uint256[] calldata requests, uint256 amount, uint256 maxUsd) external nonReentrant returns (uint256 bought, uint256 usdPaid) {
+    /// @notice Buys waiting tokens from their owners, in the order given, up to `amount` OYS. Requests that are gone, not for
+    /// sale or dearer than `maxAsk` (dollars with 6 decimals for one OYS) are passed over; less than `minBought` OYS in all is
+    /// refused. The tokens stay staked, in the buyer's name. A request whose owner cannot be paid (an address the dollar
+    /// refuses) is not offered any more, and the purchase goes on with the next one.
+    function buyFromQueue(uint256[] calldata requests, uint256 amount, uint256 maxAsk, uint256 minBought) external nonReentrant returns (uint256 bought, uint256 usdPaid) {
         if (paused) revert EnforcedPause();
         _accrue();
         for (uint256 i; i < requests.length && bought < amount; ++i) {
-            Request storage r = _requests[requests[i]];
-            uint256 take = Math.min(r.amount, amount - bought);
-            if (take == 0) continue;
-            Position storage p = _positions[r.position];
-            if (p.kind != Kind.Sale && waitingFirst != 0) revert BuyersFirst();
-            uint256 cost = Math.mulDiv(take, r.ask, ONE, Math.Rounding.Ceil);
-            _take(p, r, take);
+            (uint256 take, uint256 cost) = _buy(requests[i], amount - bought, maxAsk);
             bought += take;
             usdPaid += cost;
-            usd.safeTransferFrom(msg.sender, p.owner, cost);
-            emit QueueBought(requests[i], p.owner, msg.sender, take, cost);
         }
-        if (bought == 0) revert NothingBought();
-        if (usdPaid > maxUsd) revert PriceLimit(usdPaid, maxUsd);
-        uint256 id = _addOpen(msg.sender, bought);
-        emit Staked(id, msg.sender, bought);
+        if (bought < minBought) revert BoughtTooLittle(bought, minBought);
+        if (bought != 0) emit Staked(_addOpen(msg.sender, bought), msg.sender, bought);
+    }
+
+    function _buy(uint256 request, uint256 most, uint256 maxAsk) internal returns (uint256 take, uint256 cost) {
+        Request storage r = _requests[request];
+        Position storage p = _positions[r.position];
+        take = Math.min(r.amount, most);
+        if (take == 0 || r.ask == 0 || r.ask > maxAsk) return (0, 0);
+        if (p.kind != Kind.Sale && waitingFirst != 0) revert BuyersFirst();
+        cost = Math.mulDiv(take, r.ask, ONE, Math.Rounding.Ceil);
+        // through this contract, so that a failure is the owner's and not the buyer's
+        usd.safeTransferFrom(msg.sender, address(this), cost);
+        if (!usd.trySafeTransfer(p.owner, cost)) {
+            usd.safeTransfer(msg.sender, cost);
+            _setAsk(request, r, p, 0);
+            return (0, 0);
+        }
+        _take(p, r, take);
+        emit QueueBought(request, p.owner, msg.sender, take, cost);
     }
 
     /// @notice For owners whose contract refused the transfer: sends what is owed to `to`.
@@ -346,6 +398,7 @@ contract OysBioRelease is ReentrancyGuard {
         if (to == address(0)) revert ZeroAddress();
         owed[msg.sender] = 0;
         owedTotal -= amount;
+        _booked -= amount;
         (bool ok,) = to.call{value: amount}("");
         if (!ok) revert TransferFailed();
         emit OwedWithdrawn(msg.sender, to, amount);
@@ -361,9 +414,8 @@ contract OysBioRelease is ReentrancyGuard {
 
     /// @notice OYS that may leave staking now.
     function room() public view returns (uint256) {
-        uint256 cap = reserve.capacity();
-        uint256 out = outside();
-        return cap > out ? cap - out : 0;
+        (, uint256 left) = _room();
+        return left;
     }
 
     /// @notice Days since the listing (0 on the listing day and before it).
@@ -430,7 +482,18 @@ contract OysBioRelease is ReentrancyGuard {
 
     /// @dev Whether a request of this position at this price comes before everybody else's when tokens are bought.
     function _first(Position storage p, uint256 ask) internal view returns (bool) {
-        return p.kind == Kind.Sale && ask <= FIRST_ASK;
+        return p.kind == Kind.Sale && ask != 0 && ask <= FIRST_ASK;
+    }
+
+    function _checkAsk(uint256 ask) internal pure {
+        if ((ask != 0 && ask < MIN_ASK) || ask > type(uint128).max) revert AskTooLow(ask, MIN_ASK);
+    }
+
+    function _setAsk(uint256 request, Request storage r, Position storage p, uint256 ask) internal {
+        if (_first(p, r.ask)) waitingFirst -= r.amount;
+        if (_first(p, ask)) waitingFirst += r.amount;
+        r.ask = uint128(ask);
+        emit AskChanged(request, ask);
     }
 
     function _listed() internal view returns (bool) {
@@ -516,8 +579,23 @@ contract OysBioRelease is ReentrancyGuard {
         if (p.kind != Kind.Other) earning -= amount;
     }
 
+    /// @dev If the reserve cannot tell (its dollar is broken): nothing for 30 days from the first time that was noticed, then
+    /// no limit. Too little gas is not a broken dollar: a call gets 63/64 of it, so with this much left it had over 500,000.
+    function _room() internal view returns (bool ok, uint256 left) {
+        uint256 cap;
+        try reserve.capacity() returns (uint256 c) {
+            (ok, cap) = (true, c);
+        } catch {
+            if (gasleft() < 20_000) revert MoreGasNeeded();
+            if (brokenSince != 0 && block.timestamp >= brokenSince + BROKEN_DOLLAR_DELAY) cap = type(uint256).max;
+        }
+        uint256 out = outside();
+        left = cap > out ? cap - out : 0;
+    }
+
     function _process(uint256 steps) internal returns (uint256 released) {
-        uint256 left = room();
+        (bool ok, uint256 left) = _room();
+        if (ok != (brokenSince == 0)) brokenSince = ok ? 0 : uint64(block.timestamp);
         uint256 skips = Math.max(steps, MIN_SKIPS);
         for (uint256 q; q < 2; ++q) {
             uint256 h = head[q];
@@ -548,11 +626,16 @@ contract OysBioRelease is ReentrancyGuard {
         Position storage p = _positions[r.position];
         address owner = p.owner;
         _take(p, r, amount);
+        _booked -= amount;
         if (gasleft() < PUSH_GAS + PUSH_GAS / 10) revert MoreGasNeeded();
-        (bool ok,) = owner.call{value: amount, gas: PUSH_GAS}("");
+        bool ok;
+        assembly ("memory-safe") {
+            ok := call(PUSH_GAS, owner, amount, 0, 0, 0, 0) // what it answers is not copied: that could use up all the gas
+        }
         if (!ok) {
             owed[owner] += amount;
             owedTotal += amount;
+            _booked += amount;
         }
         emit Exited(id, r.position, owner, amount, ok);
     }

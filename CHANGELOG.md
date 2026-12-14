@@ -5,7 +5,19 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Node and network rules
 
-### 1.3.0 — 2026-12-14 (current)
+### 1.3.1 — 2026-12-14 (current)
+
+- The `safe` block tag never goes back when the set of validators changes. Right after a validator was voted in, the tag
+  could fall to block 0 until the new validator had sealed twice; now it waits at the last safe block, also after a
+  restart, and the node keeps refusing a reorganisation below it. New blocks still need the full quorum of the new set.
+- A validator writes and sends one block per parent: a block that was filled again in the moment it was sealed is dropped
+  instead of being sent as a second block at the same height.
+- A node that starts with `--syncmode snap` no longer stops with an error when the sync is interrupted at the wrong moment.
+- No chain rule changes: 1.3.1 and 1.3.0 follow the same chain.
+- Linux amd64 binary sha256 `415a598338b72a2ced06de71230060bd5e5369fa35285b6d0c30eca765da515b`, rebuilt from
+  `oysbio-source-1.3.1.tar.gz` ([notes](release/notes/1.3.1.md)).
+
+### 1.3.0 — 2026-12-14
 
 - One-time change of the OYS allocations: at the end of Mainnet block 520,000 (14 December 2026, 08:38:14 UTC) and Testnet
   block 612,800 (13 December 2026, 21:38:17 UTC) every node moves whole OYS between the vesting contracts of the genesis,
