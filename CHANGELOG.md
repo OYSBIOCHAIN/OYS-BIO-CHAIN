@@ -5,7 +5,18 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Node and network rules
 
-### 1.2.1 — 2026-12-12 (current)
+### 1.3.0 — 2026-12-14 (current)
+
+- One-time change of the OYS allocations: at the end of Mainnet block 520,000 (14 December 2026, 08:38:14 UTC) and Testnet
+  block 612,800 (13 December 2026, 21:38:17 UTC) every node moves whole OYS between the vesting contracts of the genesis,
+  16,000,000 on the Mainnet in five moves. The total supply stays 100,000,000 OYS; no other account, contract or release
+  date changes. The list is in `params/oysbio_allocations.go` and is part of the fork ID.
+- Every node of both networks needs 1.3.0: an older Mainnet node stops at block 519,999, an older Testnet node at block
+  612,799.
+- Linux amd64 binary sha256 `0011b7b4f41c858abeba075ff7f06476a692491146c8a01a4dfaad712f8a90b5`, rebuilt from
+  `oysbio-source-1.3.0.tar.gz` ([notes](release/notes/1.3.0.md)).
+
+### 1.2.1 — 2026-12-12
 
 - Block propagation: a node sends a new block in full to all its peers, up to 16, at once; with more than 256 peers the
   square root rule of go-ethereum takes over again. Before, only the square root of the peers got the block and the

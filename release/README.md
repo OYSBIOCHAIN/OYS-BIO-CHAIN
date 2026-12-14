@@ -59,14 +59,14 @@ A validator leaves the same way, with `vote remove 0x<address>`.
 
 ## Current release
 
-Both networks run release 1.2.1 (Linux amd64 binary sha256
-`e6d6ba916a1d2f0c7acc0764ae7307e121b1fe76e012f27f7c18b3b5875bdf93`). It carries the hybrid validator seal (ML-DSA-44 next to
-secp256k1) from Mainnet block 457,750 and Testnet block 555,000, with the public keys of the three Mainnet validators
-and the Testnet validator, and sends new blocks to every peer at once. Every node needs 1.2.0 or later. The source is
+Both networks run release 1.3.0 (Linux amd64 binary sha256
+`0011b7b4f41c858abeba075ff7f06476a692491146c8a01a4dfaad712f8a90b5`). It carries the one-time allocation change at Mainnet block
+520,000 and Testnet block 612,800, the hybrid validator seal (ML-DSA-44 next to secp256k1) from Mainnet block 457,750 and
+Testnet block 555,000 with the validators' public keys, and sends new blocks to every peer at once. Every node needs 1.3.0.
+The source is
 published with each release as `oysbio-source-<version>.tar.gz` and rebuilds byte for byte with the command in the package's `source/BUILD.md`. The CI workflow of this repository rebuilds the
 previous release, 1.0.3 with the OysBio EVM extension (`f99e9ac8f3bf8408c27d59d3e70bf5cff06b62dd1015c3ebfe0f022980f17eaa`),
-from go-ethereum v1.13.15 and the patches in `patches/`. Releases carry checksums; a signed package is not published
-yet.
+from go-ethereum v1.13.15 and the patches in `patches/`. The checksums of a release are signed with the OysBio release key in `release/allowed_signers`.
 
 ## Publishing a release on GitHub
 

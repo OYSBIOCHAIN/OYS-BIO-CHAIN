@@ -139,8 +139,8 @@ allocation, is in [`chain/mainnet/contracts.json`](chain/mainnet/contracts.json)
 
 ## Releases and reproducible builds
 
-Both networks run node release **1.2.1**. The hybrid validator seal (from Mainnet block 457,750 and Testnet block
-555,000) needs 1.2.0 or later. Each [release](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases)
+Both networks run node release **1.3.0**, which every node needs since the allocation change at Mainnet block 520,000 and
+Testnet block 612,800. Each [release](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases)
 carries the binaries for Linux, macOS and Windows, the operator packages of both networks, `SHA256SUMS` and the full
 source (`oysbio-source-<version>.tar.gz`), which rebuilds the binaries byte for byte with the command in the
 package's `source/BUILD.md`. The [Release workflow](.github/workflows/release.yml) attaches only files that match
@@ -169,14 +169,14 @@ sha256sum oysbio-linux-amd64
 ```
 
 Release 1.0.4 adds the fee vault on top, release 1.0.5 a crash fix in Clique header verification, release 1.1.0
-the hybrid validator seal on the Testnet, release 1.2.0 the same seal on the Mainnet and release 1.2.1 faster block
-propagation; rebuild each from `oysbio-source-<version>.tar.gz` on its release page.
+the hybrid validator seal on the Testnet, release 1.2.0 the same seal on the Mainnet, release 1.2.1 faster block
+propagation and release 1.3.0 the one-time allocation change; rebuild each from `oysbio-source-<version>.tar.gz` on its release page.
 
 </details>
 
 ## Security
 
-Every change goes through an internal security review (revision 10.9 of 13 December 2026; a summary is on
+Every change goes through an internal security review (revision 11.0 of 14 December 2026; a summary is on
 [oys.bio/security](https://oys.bio/security)). It is not an independent audit. An independent review of the
 consensus patches, the EVM extension and the vesting contract is required before Network Launch. OysBio DeFi (the
 token exchange and the NFT market) runs on the Mainnet since 29 November 2026 on that internal review; its
