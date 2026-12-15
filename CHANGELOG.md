@@ -5,7 +5,20 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Node and network rules
 
-### 1.3.1 — 2026-12-14 (current)
+### 1.4.0 — 2026-12-15 (Testnet only)
+
+- The private vault of the Testnet: from Testnet block 642,000 the account `0x4f797342696f2070726976617465207661756c74`
+  belongs to the protocol, with no key and no code. Coins leave it only in numbered, chained batches that two of the three
+  validator servers named in the release have signed, at most 1,000 tOYS or a quarter of the vault in 24 hours (never above
+  50,000 tOYS), and any one of them can pause the batches for three days. Rule in `core/oysbio_vault.go`, schedule in
+  `params/oysbio_vault.go`, part of the fork ID.
+- Testnet nodes need 1.4.0 from block 642,000; a node on 1.3.1 stops at the first block after it that holds an operation of
+  the vault and follows again once 1.4.0 runs on the same data folder. Mainnet nodes stay on 1.3.1: a vault schedule for
+  chain ID 69797 is refused.
+- Linux amd64 binary sha256 `2325a56aa3b6096db2b7b839516afcc44cff4cc879fd1278f22852b620e2db85`, rebuilt from
+  `oysbio-source-1.4.0.tar.gz` ([notes](release/notes/1.4.0.md)).
+
+### 1.3.1 — 2026-12-14 (current on the Mainnet)
 
 - The `safe` block tag never goes back when the set of validators changes. Right after a validator was voted in, the tag
   could fall to block 0 until the new validator had sealed twice; now it waits at the last safe block, also after a

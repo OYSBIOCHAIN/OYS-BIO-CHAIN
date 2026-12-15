@@ -1714,7 +1714,8 @@
   "privateBalance": {
     "house": "0x390C872728aBC558e618526c79cAf02b518FaF5C",
     "kind": "ordinary address, no contract",
-    "note": "Holds the test coins of off-chain transfers (private-balance/, app.oys.bio/testnet/private/balance). Deposits and withdrawals are ordinary transactions; transfers between users are only in the ledger of the service.",
+    "retired": true,
+    "note": "Held the test coins of the first service for private balances. Its users were paid back on the chain on 15 December 2026 and the rest went to the private vault of the chain; do not send anything here.",
     "since": "2026-12-14"
   }
 }

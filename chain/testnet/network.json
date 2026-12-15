@@ -14,6 +14,11 @@
     "contract": "OysBioFeeVault 1.0.0",
     "note": "From this block all gas fees (base fee and tip) go to this contract; only its owner can withdraw. Node release 189c46e."
   },
+  "privateVault": {
+    "block": 642000,
+    "address": "0x4f797342696f2070726976617465207661756c74",
+    "note": "From this block coins leave this account in batches signed by two of three validator servers. Any one of them can stop the batches for three days. Testnet only. Node release 1.4.0."
+  },
   "totalSupply": 100000000,
   "ports": {
     "p2p": 31303,

@@ -37,11 +37,15 @@ The release key is kept offline and is never part of this repository.
 
 ## Checking a download
 
-Use the public key published on oys.bio, not one served next to the download:
+Use the public key in [`allowed_signers`](allowed_signers) of this repository (fingerprint
+`SHA256:eMWOy7sQUSHT80RwluM0fFHydHKF9ChIU9kvGbItBSs`, also published on oys.bio/security), not one served next to the
+download. `SHA256SUMS` lists every file of a release; each package also has its own `<package>.SHA256SUMS`:
 
 ```bash
-ssh-keygen -Y verify -f allowed_signers -I release@oysbio -n file -s oysbio-node-<version>-mainnet.SHA256SUMS.sig < oysbio-node-<version>-mainnet.SHA256SUMS
-sha256sum -c oysbio-node-<version>-mainnet.SHA256SUMS
+ssh-keygen -Y verify -f allowed_signers -I release@oysbio -n file -s SHA256SUMS.sig < SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+# one package only:
+ssh-keygen -Y verify -f allowed_signers -I release@oysbio -n file -s oysbio-node-<version>-testnet.SHA256SUMS.sig < oysbio-node-<version>-testnet.SHA256SUMS
 ```
 
 ## Becoming a validator
@@ -59,8 +63,10 @@ A validator leaves the same way, with `vote remove 0x<address>`.
 
 ## Current release
 
-Both networks run release 1.3.1 (Linux amd64 binary sha256
-`415a598338b72a2ced06de71230060bd5e5369fa35285b6d0c30eca765da515b`). It carries the one-time allocation change at Mainnet block
+The Mainnet runs release 1.3.1 (Linux amd64 binary sha256
+`415a598338b72a2ced06de71230060bd5e5369fa35285b6d0c30eca765da515b`). The Testnet runs release 1.4.0 (sha256
+`2325a56aa3b6096db2b7b839516afcc44cff4cc879fd1278f22852b620e2db85`), which adds the private vault of the Testnet from
+block 642,000 and nothing else. It carries the one-time allocation change at Mainnet block
 520,000 and Testnet block 612,800, the hybrid validator seal (ML-DSA-44 next to secp256k1) from Mainnet block 457,750 and
 Testnet block 555,000 with the validators' public keys, and sends new blocks to every peer at once. Every node needs
 1.3.0 or later.

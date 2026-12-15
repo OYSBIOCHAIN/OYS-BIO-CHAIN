@@ -69,7 +69,7 @@ block can still be replaced by a competing block of the same height.
 
 **Add the network to a wallet**
 
-Use "Add to wallet" on the [explorer](https://explorer.oys.bio), or enter the RPC URL and chain ID above.
+Use "Add to wallet" on the [explorer](https://explorer.oys.bio), add it from Chainlist ([Mainnet](https://chainlist.org/chain/69797), [Testnet](https://chainlist.org/chain/69798)), or enter the RPC URL and chain ID above.
 OysBio Wallet is on the
 [Chrome Web Store](https://chromewebstore.google.com/detail/oysbio-wallet/ehlhmoebnkcbjifpooeaalihnacjoodc).
 
@@ -139,8 +139,8 @@ allocation, is in [`chain/mainnet/contracts.json`](chain/mainnet/contracts.json)
 
 ## Releases and reproducible builds
 
-Both networks run node release **1.3.1**. Every node needs 1.3.0 or later since the allocation change at Mainnet block
-520,000 and Testnet block 612,800. Each [release](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases)
+The Mainnet runs node release **1.3.1**, the Testnet release **1.4.0** (required there since block 642,000: the private
+vault). Every node needs 1.3.0 or later since the allocation change at Mainnet block 520,000 and Testnet block 612,800. Each [release](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases)
 carries the binaries for Linux, macOS and Windows, the operator packages of both networks, `SHA256SUMS` and the full
 source (`oysbio-source-<version>.tar.gz`), which rebuilds the binaries byte for byte with the command in the
 package's `source/BUILD.md`. The [Release workflow](.github/workflows/release.yml) attaches only files that match
@@ -170,8 +170,9 @@ sha256sum oysbio-linux-amd64
 
 Release 1.0.4 adds the fee vault on top, release 1.0.5 a crash fix in Clique header verification, release 1.1.0
 the hybrid validator seal on the Testnet, release 1.2.0 the same seal on the Mainnet, release 1.2.1 faster block
-propagation, release 1.3.0 the one-time allocation change and release 1.3.1 a `safe` tag that never goes back and one
-sealed block per parent; rebuild each from `oysbio-source-<version>.tar.gz` on its release page.
+propagation, release 1.3.0 the one-time allocation change, release 1.3.1 a `safe` tag that never goes back and one
+sealed block per parent, and release 1.4.0 the private vault of the Testnet; rebuild each from
+`oysbio-source-<version>.tar.gz` on its release page.
 
 </details>
 
