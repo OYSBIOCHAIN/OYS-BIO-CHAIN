@@ -178,7 +178,7 @@ sealed block per parent, and release 1.4.0 the private vault of the Testnet; reb
 
 ## Security
 
-Every change goes through an internal security review (revision 11.1 of 15 December 2026; a summary is on
+Every change goes through an internal security review (revision 11.2 of 15 December 2026; a summary is on
 [oys.bio/security](https://oys.bio/security)). It is not an independent audit. An independent review of the
 consensus patches, the EVM extension, the vesting contract, and the release contract with its price reserve is
 required before Network Launch. OysBio DeFi (the

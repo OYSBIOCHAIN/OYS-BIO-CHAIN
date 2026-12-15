@@ -95,6 +95,10 @@ jobs:
             gh release edit "$tag" --title "$title" --notes-file "$NOTES" --draft=false --latest="$latest"
             echo "Release $tag updated" >> "$GITHUB_STEP_SUMMARY"
           else
-            gh release create "$tag" out/* --title "$title" --notes-file "$NOTES" --target "$GITHUB_SHA" --latest="$latest"
+            # A tag that exists keeps its commit, so no --target then: GitHub answers 403 to a --target whose workflow files are
+            # not those of main (15 December 2026: v1.3.1 and v1.4.0 pushed together, release.yml changed in between)
+            target=()
+            if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then target=(--target "$GITHUB_SHA"); fi
+            gh release create "$tag" out/* --title "$title" --notes-file "$NOTES" "${target[@]}" --latest="$latest"
             echo "Release $tag published" >> "$GITHUB_STEP_SUMMARY"
           fi
