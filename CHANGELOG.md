@@ -137,6 +137,24 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
   and Safe multisig wallets (3 of 4 signatures); treasury and ecosystem funds move only through a 48-hour timelock;
   no block reward.
 
+## Private transfers (optional trial)
+
+### Mainnet trial — 2026-12-17
+
+- `OysBioPrivateVault` 1.0.0 at `0x1a0F22d8BF6542006d4011925B016489992d2817` on the Mainnet (block 587,770, verified). It holds
+  the coins of the optional private transfers on [app.oys.bio/shielded](https://app.oys.bio/shielded): at most 100,000 OYS,
+  from 1 OYS a deposit, deposits until 1 June 2027. The trial ends before the release of 1 July 2027.
+- Coins leave it only in numbered, chained batches that all three validator servers have signed, and in 24 hours at most
+  10,000 OYS or a quarter of the vault, whichever is more, never above 50,000 OYS. Any one of the three can pause the batches for three days. Its
+  owner, the 48-hour timelock of the Treasury Safe, can change the three signers and the limits after that delay. It cannot
+  take coins out by itself; new signers could, after the 48 hours in which everybody can see the change.
+- It is an ordinary contract: no node release and no chain rule belongs to it. Nothing else on the Mainnet needs it, and it
+  is not offered in every country.
+- Private from the public, the explorer and the validators. Not anonymous: an offline disclosure key can open a single
+  transfer when the law requires it.
+- Reviewed internally (revision 11.4), not independently audited. How it works, what can go wrong and what it does not
+  protect from: [docs.oys.bio/private-transactions](https://docs.oys.bio/private-transactions).
+
 ## OysBio DeFi
 
 ### NFT market version 2 — 2026-12-13
