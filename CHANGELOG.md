@@ -5,6 +5,23 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Node and network rules
 
+### 1.5.0 — 2026-12-20 (current on both networks)
+
+- Hybrid finality, from Mainnet block 730,000 and Testnet block 810,000: the `safe` block goes on while validators are
+  offline, as long as more than half of them seal. At most three validators make a block safe (more than half from six on),
+  in two rounds as before. With three validators, one that sealed none of the last 40 blocks counts as absent and the other
+  two are the quorum: the `safe` block pauses for about two minutes instead of stopping.
+- Half of the validators or fewer make nothing safe by themselves; an operator who knows that the others are stopped can
+  confirm a block with `debug_confirmSafe`. A chain with a newer safe block is chosen over one without it.
+- The validator lock has a second copy beside the keystore (`oysbio-validator-lock.json`); `debug_validatorState` shows
+  whether a validator is ready and `debug_startValidator` starts one that has lost its database. Changes of the validator
+  set are voted on one at a time.
+- No rule about valid blocks changes: older nodes (Mainnet 1.3.0 or later, Testnet 1.4.0) stay on the same chain. Every
+  validator needs 1.5.0 before the block of its network.
+- Rule in `core/oysbio_hybrid.go`, schedule in `params/oysbio_finality.go`. Linux amd64 binary sha256
+  `92b01770c66cb33e1a9f5709a17917ac103774e6e4fcefe63f0863760c16fc95`, rebuilt from `oysbio-source-1.5.0.tar.gz`
+  ([notes](release/notes/1.5.0.md)).
+
 ### 1.4.0 — 2026-12-15 (Testnet only)
 
 - The private vault of the Testnet: from Testnet block 642,000 the account `0x4f797342696f2070726976617465207661756c74`
@@ -18,7 +35,7 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 - Linux amd64 binary sha256 `2325a56aa3b6096db2b7b839516afcc44cff4cc879fd1278f22852b620e2db85`, rebuilt from
   `oysbio-source-1.4.0.tar.gz` ([notes](release/notes/1.4.0.md)).
 
-### 1.3.1 — 2026-12-14 (current on the Mainnet)
+### 1.3.1 — 2026-12-14
 
 - The `safe` block tag never goes back when the set of validators changes. Right after a validator was voted in, the tag
   could fall to block 0 until the new validator had sealed twice; now it waits at the last safe block, also after a
@@ -138,6 +155,13 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
   no block reward.
 
 ## Private transfers (optional trial)
+
+### A fee on withdrawals — 2026-12-20
+
+- Since 20 December 2026, 12:00 UTC, 5% of every private withdrawal goes to the fee vault of the network, and the other 95%
+  to the address that the withdrawal names. The page shows both amounts before anything is confirmed. Adding coins and
+  private transfers have no such fee.
+- One withdrawal or transfer form can take many receivers, typed or from a file (CSV or text).
 
 ### Mainnet trial — 2026-12-17
 

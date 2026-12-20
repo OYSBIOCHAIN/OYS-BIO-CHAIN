@@ -63,13 +63,13 @@ A validator leaves the same way, with `vote remove 0x<address>`.
 
 ## Current release
 
-The Mainnet runs release 1.3.1 (Linux amd64 binary sha256
-`415a598338b72a2ced06de71230060bd5e5369fa35285b6d0c30eca765da515b`). The Testnet runs release 1.4.0 (sha256
-`2325a56aa3b6096db2b7b839516afcc44cff4cc879fd1278f22852b620e2db85`), which adds the private vault of the Testnet from
-block 642,000 and nothing else. It carries the one-time allocation change at Mainnet block
+Both networks run release 1.5.0 (Linux amd64 binary sha256
+`92b01770c66cb33e1a9f5709a17917ac103774e6e4fcefe63f0863760c16fc95`). It brings hybrid finality from Mainnet block 730,000
+and Testnet block 810,000 ([notes](notes/1.5.0.md)); every validator needs it before that block. It also carries the private
+vault of the Testnet from block 642,000, the one-time allocation change at Mainnet block
 520,000 and Testnet block 612,800, the hybrid validator seal (ML-DSA-44 next to secp256k1) from Mainnet block 457,750 and
-Testnet block 555,000 with the validators' public keys, and sends new blocks to every peer at once. Every node needs
-1.3.0 or later.
+Testnet block 555,000 with the validators' public keys, and sends new blocks to every peer at once. Other nodes need
+1.3.0 or later on the Mainnet and 1.4.0 or later on the Testnet.
 The source is
 published with each release as `oysbio-source-<version>.tar.gz` and rebuilds byte for byte with the command in the package's `source/BUILD.md`. The CI workflow of this repository rebuilds the
 previous release, 1.0.3 with the OysBio EVM extension (`f99e9ac8f3bf8408c27d59d3e70bf5cff06b62dd1015c3ebfe0f022980f17eaa`),
