@@ -235,10 +235,10 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ### Private payments and OysBio Intents (Testnet) — 2026-11-29
 
-- OysBio Intents, after the design of NEAR Intents and its 1Click API: `OysBioIntents`
-  (`contracts/src/intents/OysBioIntents.sol`) is a settlement ledger where signed payloads (EIP-712, or ERC-1271 for
+- OysBio Intents, payments from a signed quote: `OysBioIntents`
+  (source on the Testnet explorer) is a settlement ledger where signed payloads (EIP-712, or ERC-1271 for
   contracts) move balances only when, token by token, what is given equals what is taken; `OysBioIntentDeposits`
-  (`contracts/src/intents/OysBioIntentDeposits.sol`) makes a one-time deposit address from the terms of a quote. A
+  makes a one-time deposit address from the terms of a quote. A
   deposit address can only swap at or above the quoted minimum and deliver as the terms say (paid out, bridged to
   Sepolia, or deposited into the privacy pool), or send everything to the refund address after the deadline. Neither
   contract has an owner. Addresses are in `chain/testnet/contracts.json` (`intents`).
@@ -263,10 +263,10 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 ### Bridge between other chains and the fourth audit pass — 2026-11-30 and 2026-12-01
 
 - The Testnet private payments run in router mode since 30 November: each deposit address swaps through the OysBio
-  DeFi pools itself (`contracts/src/intents/OysBioRouterDeposits.sol`), so nobody holds an inventory.
+  DeFi pools itself (`OysBioRouterDeposits`), so nobody holds an inventory.
 - [app.oys.bio/bridge](https://app.oys.bio/bridge) bridges between other chains on the Mainnet. The Bridge tab asks
-  Relay, Across, deBridge and NEAR Intents at once and shows what arrives, the cost and the time; the Private bridge
-  tab uses the confidential swaps of NEAR Intents. Before the wallet signs, the page checks each answer against the
+  Relay, Across, deBridge and Intents at once and shows what arrives, the cost and the time; the Private bridge
+  tab uses the confidential swaps of Intents. Before the wallet signs, the page checks each answer against the
   router contracts built into it, the asset, the amount, the value and the addresses. OysBio holds no funds of the
   users; its fee is 2%.
 - A fourth pass of the internal security review (revision 8.9): Across answers are decoded and checked in full on the
@@ -424,10 +424,10 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ### 0.6.0 — 2026-11-30
 
-- Bridge between chains inside the wallet: Relay, Across, deBridge and NEAR Intents are asked at once and shown with
+- Bridge between chains inside the wallet: Relay, Across, deBridge and Intents are asked at once and shown with
   what arrives, the cost and the time. Before signing, the wallet checks the answer of the router: the contract built
   into the wallet, the asset, the amount, the addresses and the value. A token is approved for exactly the amount.
-- Private: the confidential swap of NEAR Intents, with the quote checked against the signature of NEAR Intents.
+- Private: the confidential swap of Intents, with the quote checked against the signature of Intents.
 
 ### 0.5.0 — 2026-11-30
 
