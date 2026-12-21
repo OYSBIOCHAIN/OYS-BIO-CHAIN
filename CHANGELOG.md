@@ -179,6 +179,22 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 - Reviewed internally (revision 11.4), not independently audited. How it works, what can go wrong and what it does not
   protect from: [docs.oys.bio/private-transactions](https://docs.oys.bio/private-transactions).
 
+## OysBio Chat
+
+### OysBioChat 1.0.0 — 2026-12-21
+
+- `OysBioChat` 1.0.0 on the Mainnet at `0x577560e8de875c80d0Cc69f85d147A380377fd68` (block 707,970) and on the Testnet at
+  `0x19e974916bc8fC45DF746aFd141D7eBBd6b2A4bC` (block 813,729), both verified. It writes messages into the chain as
+  events: nobody, OysBio included, can change or delete one afterwards. No owner, no fee, no upgrade, no pause; it holds
+  no coins.
+- `send(to, data)` names both addresses, and coins sent with it go to the receiver in the same call. `post` and
+  `postMany` name no address: a relay can put sealed messages on the chain for its users, and each app tries its own key
+  to find the ones for its owner.
+- `setKey` publishes the chat key of an address. Apps find messages without an index by walking back from `lastIn`,
+  `lastOut` and `lastSealed`.
+- The Chat page of the app (app.oys.bio/chat) and the Messages tab of the explorer use it. Internal review only (Foundry
+  tests with fuzzing, mutants, and tests of the relay against a local chain).
+
 ## OysBio DeFi
 
 ### NFT market version 2 — 2026-12-13
