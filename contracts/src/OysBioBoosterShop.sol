@@ -157,6 +157,9 @@ contract OysBioBoosterShop is ReentrancyGuard {
         if (!t.active) revert TierInactive(id);
         uint256 bps;
         (bps, until) = quote(account, id);
+        (uint32 curBps, uint64 curUntil) = mining.boosts(account);
+        // OYS-858: a grant may upgrade a running booster, never cut it short
+        if (block.number < curUntil && curBps > 10_000 && t.boostBps != curBps && until < curUntil) revert ReplacesBooster(account, curBps, t.boostBps);
         mining.setBoost(account, bps, until);
         emit Granted(msg.sender, account, id, bps, until, paymentRef);
     }
