@@ -60,3 +60,43 @@ jobs:
       - name: Tests (OysBio patches and EVM extension)
         working-directory: geth
         run: go test ./params/ ./core/vm/... ./core/forkid/ ./consensus/clique/ ./crypto/ecies/ ./eth/protocols/eth/
+
+  release-source:
+    # OYS-936: the node the validators run (1.5.x) is rebuilt here from its published source tarball
+    name: Node release (signed source tarball of the newest notes, rebuild, test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Download the signed release files
+        run: |
+          V=$(ls release/notes/*.md | sed 's#.*/##; s#\.md$##' | sort -V | tail -1)
+          echo "V=$V" >> "$GITHUB_ENV"
+          mkdir rel && cd rel
+          for f in SHA256SUMS SHA256SUMS.sig "oysbio-source-$V.tar.gz" "oysbio-$V-linux-amd64"; do
+            curl -fsSL --retry 3 -o "$f" "https://docs.oys.bio/downloads/$V/$f"
+          done
+          ssh-keygen -Y verify -f ../release/allowed_signers -I release@oysbio -n file -s SHA256SUMS.sig < SHA256SUMS
+          grep -E " (oysbio-source-$V\.tar\.gz|oysbio-$V-linux-amd64)$" SHA256SUMS | sha256sum -c -
+          BIN=$(sha256sum "oysbio-$V-linux-amd64" | cut -d' ' -f1)
+          grep -q "$BIN" "../release/notes/$V.md"
+          echo "BIN_SHA=$BIN" >> "$GITHUB_ENV"
+      - name: Rebuild from the tarball and compare
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          tar -xzf "rel/oysbio-source-$V.tar.gz"
+          cd "oysbio-source-$V"
+          go build -trimpath -buildvcs=false -ldflags '-s -w' -o ../rebuilt ./cmd/geth
+          echo "$BIN_SHA  ../rebuilt" | sha256sum -c -
+      - name: Tests (consensus, finality, seal, EVM extension)
+        working-directory: oysbio-source-${{ env.V }}
+        run: go test ./params/ ./core/vm/... ./core/forkid/ ./consensus/clique/ ./crypto/ecies/ ./eth/protocols/eth/
