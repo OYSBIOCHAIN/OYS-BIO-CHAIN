@@ -72,6 +72,8 @@ jobs:
             n=$((n + 1))
           done < SHA256SUMS
           sha256sum -c SHA256SUMS
+          # the checksums must be signed by the key in this repository (release/allowed_signers), not only match the download site (O3)
+          ssh-keygen -Y verify -f ../release/allowed_signers -I release@oysbio -n file -s SHA256SUMS.sig < SHA256SUMS || { echo "::error::SHA256SUMS.sig does not verify against release/allowed_signers"; exit 1; }
           # A Testnet-only release (its notes say so on the first line) has no Mainnet package and is never marked latest
           if head -n 1 "../$NOTES" | grep -q 'Testnet-only'; then need=""; else need="oysbio-node-$V-mainnet.tar.gz"; fi
           for f in $need "oysbio-node-$V-testnet.tar.gz" "oysbio-$V-linux-amd64" "oysbio-source-$V.tar.gz"; do
@@ -90,6 +92,21 @@ jobs:
           tag="v$V"
           # the latest release is the one the Mainnet runs: a Testnet-only release is published, but not marked latest
           if head -n 1 "$NOTES" | grep -q 'Testnet-only'; then latest=false; title="OysBio node $V (Testnet)"; else latest=true; title="OysBio node $V"; fi
+          # re-running an old version must not take over "Latest": only the newest tag may be latest (O4)
+          newest=$(git ls-remote --tags --refs "https://github.com/$GITHUB_REPOSITORY" 'v*' | sed 's|.*refs/tags/v||' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" out/* --clobber
+            gh release edit "$tag" --title "$title" --notes-file "$NOTES" --draft=false --latest="$latest"
+            echo "Release $tag updated" >> "$GITHUB_STEP_SUMMARY"
+          else
+            # A tag that exists keeps its commit, so no --target then: GitHub answers 403 to a --target whose workflow files are
+            # not those of main (15 December 2026: v1.3.1 and v1.4.0 pushed together, release.yml changed in between)
+            target=()
+            if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then target=(--target "$GITHUB_SHA"); fi
+            gh release create "$tag" out/* --title "$title" --notes-file "$NOTES" "${target[@]}" --latest="$latest"
+            echo "Release $tag published" >> "$GITHUB_STEP_SUMMARY"
+          fi
+ | sort -V | tail -n 1)
+          if [ "$latest" = true ] && [ -n "$newest" ] && [ "$newest" != "$V" ] && [ "$(printf '%s\n%s\n' "$newest" "$V" | sort -V | tail -n 1)" != "$V" ]; then latest=false; fi
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" out/* --clobber
             gh release edit "$tag" --title "$title" --notes-file "$NOTES" --draft=false --latest="$latest"
