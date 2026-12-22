@@ -184,7 +184,8 @@
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0x1d67ee9fabd68cc2a9968073f8c2544cde8a3643",
         "match": "exact"
-      }
+      },
+      "runtimeCodeKeccak": "0xd737984e647a9db5d4d9b302e48b35e63acb75c84d48451aa59e5a61bbe412a8"
     },
     "UniswapV2Factory": {
       "address": "0x3ed545a930d65ba843368bbf74c6e39ab4bcdf6d",
@@ -200,7 +201,8 @@
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0x3ed545a930d65ba843368bbf74c6e39ab4bcdf6d",
         "match": "exact"
-      }
+      },
+      "runtimeCodeKeccak": "0x9f3efd01a839ed5f8f8bc9c4f7a66ed0fa208c9ed346e0ba452fb73c1443a1c1"
     },
     "UniswapV2Router02": {
       "address": "0xee7d7d1f9e854e1ac15b91ace9d2813668f58a97",
@@ -216,7 +218,8 @@
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0xee7d7d1f9e854e1ac15b91ace9d2813668f58a97",
         "match": "exact"
-      }
+      },
+      "runtimeCodeKeccak": "0x8a48a6a026feb89d0780270b8147efbaed6186b65e5f61f611260978ed677c7c"
     },
     "OysBioNFTMarket": {
       "address": "0x00b6ac1eb22d05000a74bb1542fe05434f29f232",
@@ -329,6 +332,14 @@
         "explorer": "https://explorer.oys.bio/address/0x577560e8de875c80d0cc69f85d147a380377fd68",
         "match": "exact"
       }
+    },
+    "OysBioTimelock": {
+      "address": "0x20577897632de626241f02151f685e9ff420f5ee",
+      "placedIn": "genesis (official Mainnet genesis v2, 26 Nov 2026)",
+      "source": "contracts/src/OysBioTimelock.sol (OpenZeppelin TimelockController 5.4.0)",
+      "runtimeCodeKeccak": "0x1e87852471f4f51166df685546807d2fb47e9ec1ce2e6bb6ef6cfef4a89fa484",
+      "delaySeconds": 172800,
+      "review": "Treasury timelock: owner or admin of the fee vault, the DEX and the NFT market. Same runtime code as the Testnet timelock; book entry added by the internal review of 22 Dec 2026 (C3)."
     }
   },
   "genesisSafes": [

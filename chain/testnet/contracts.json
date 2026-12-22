@@ -323,7 +323,8 @@
       "verification": {
         "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
         "match": "exact"
-      }
+      },
+      "runtimeCodeKeccak": "0xd737984e647a9db5d4d9b302e48b35e63acb75c84d48451aa59e5a61bbe412a8"
     },
     "UniswapV2Factory": {
       "address": "0xec114530621ac2028cf0d5037d96303e251b604c",
@@ -338,7 +339,8 @@
       "verification": {
         "explorer": "https://explorer-testnet.oys.bio/testnet/address/0xec114530621ac2028cf0d5037d96303e251b604c",
         "match": "exact"
-      }
+      },
+      "runtimeCodeKeccak": "0x9f3efd01a839ed5f8f8bc9c4f7a66ed0fa208c9ed346e0ba452fb73c1443a1c1"
     },
     "UniswapV2Router02": {
       "address": "0xe685e20e8565891f4dd34823c32005df10e7b945",
@@ -353,7 +355,8 @@
       "verification": {
         "explorer": "https://explorer-testnet.oys.bio/testnet/address/0xe685e20e8565891f4dd34823c32005df10e7b945",
         "match": "exact"
-      }
+      },
+      "runtimeCodeKeccak": "0x1198367a3f1e800ba5428d881b00b491bfde567487b8b631cdbfa15c5f35a7ef"
     },
     "OysBioNFTMarket": {
       "address": "0xdbe3748bd7c8458e5d6099a8442c1f8d72a91fc9",
