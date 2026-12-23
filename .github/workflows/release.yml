@@ -93,19 +93,7 @@ jobs:
           # the latest release is the one the Mainnet runs: a Testnet-only release is published, but not marked latest
           if head -n 1 "$NOTES" | grep -q 'Testnet-only'; then latest=false; title="OysBio node $V (Testnet)"; else latest=true; title="OysBio node $V"; fi
           # re-running an old version must not take over "Latest": only the newest tag may be latest (O4)
-          newest=$(git ls-remote --tags --refs "https://github.com/$GITHUB_REPOSITORY" 'v*' | sed 's|.*refs/tags/v||' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" out/* --clobber
-            gh release edit "$tag" --title "$title" --notes-file "$NOTES" --draft=false --latest="$latest"
-            echo "Release $tag updated" >> "$GITHUB_STEP_SUMMARY"
-          else
-            # A tag that exists keeps its commit, so no --target then: GitHub answers 403 to a --target whose workflow files are
-            # not those of main (15 December 2026: v1.3.1 and v1.4.0 pushed together, release.yml changed in between)
-            target=()
-            if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then target=(--target "$GITHUB_SHA"); fi
-            gh release create "$tag" out/* --title "$title" --notes-file "$NOTES" "${target[@]}" --latest="$latest"
-            echo "Release $tag published" >> "$GITHUB_STEP_SUMMARY"
-          fi
- | sort -V | tail -n 1)
+          newest=$(git ls-remote --tags --refs "https://github.com/$GITHUB_REPOSITORY" 'v*' | sed 's|.*refs/tags/v||' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
           if [ "$latest" = true ] && [ -n "$newest" ] && [ "$newest" != "$V" ] && [ "$(printf '%s\n%s\n' "$newest" "$V" | sort -V | tail -n 1)" != "$V" ]; then latest=false; fi
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" out/* --clobber
