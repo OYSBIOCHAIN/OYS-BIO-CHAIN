@@ -344,17 +344,17 @@
       "verified": true
     },
     "OysBioNames": {
-      "address": "0xc9f19f884d2c8f37139d2165dff888e6a164c026",
-      "version": "1.5.0",
-      "deployTx": "0x48e969f438c6eaf261bc48992ca71fa66974e2f5bc76c97b4951bf74be5b32d2",
-      "block": 786227,
+      "address": "0xa459cb73a9b8d8d8201b989647585eea740c9245",
+      "version": "1.6.0",
+      "deployTx": "0x5380b8b720dcd3397b546aa50c740f46e94b90225e212cfa06c750409ebc25ca",
+      "block": 791704,
       "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
-      "deployedAt": "2026-12-23T14:29:41.799Z",
-      "gasUsed": 4451823,
+      "deployedAt": "2026-12-23T19:03:36.997Z",
+      "gasUsed": 5304374,
       "compiler": "v0.8.38+commit.1835d247",
       "evmVersion": "paris",
       "source": "contracts/src/OysBioNames.sol",
-      "runtimeCodeKeccak": "0x3bdc6bfa35d9af3f8d70a6d207961209c0d8f6c9a25d0b1ca23ea80b26a340ca",
+      "runtimeCodeKeccak": "0x1a7b5d6bba9bfe702e08ebb9854a03c8ab9b6f6c2c63abf66dabe65583ad7d0f",
       "verified": true,
       "difficulty": 18,
       "period": 31536000,
@@ -362,11 +362,66 @@
       "fee": "1000000000000000000000",
       "feeVault": "0x842f1b0b10b44e374d8a80dd9fac17542908794c",
       "standard": "ERC-721",
-      "review": "Internal review (contracts/test/names*.test.mjs) and a second internal review before the Mainnet deploy (verdict OK for Mainnet; one Low finding accepted). Audited internally; external audit commissioned once funding is available.",
-      "approval": "Owner approval 23 Dec 2026 (Names 1.5.0 to Mainnet)",
-      "verifiedAt": "2026-12-23T14:29:54.283Z",
+      "seededFrom": {
+        "address": "0xc9f19f884d2c8f37139d2165dff888e6a164c026",
+        "chainId": 69797,
+        "version": "1.5.0",
+        "totalSupply": 2,
+        "block": 791700,
+        "blockTime": 1798052594
+      },
+      "seeds": [
+        {
+          "name": "google",
+          "holder": "0xf967a20B7095EAF6756dda906CFCB561D8ADdEEe",
+          "expiry": 1829579579,
+          "lastFree": 1798043579,
+          "primary": true
+        },
+        {
+          "name": "tesla",
+          "holder": "0x437f39178C2a25420a4B47cAF1607FFA8b612990",
+          "expiry": 1829582108,
+          "lastFree": 1798046108,
+          "primary": true
+        }
+      ],
+      "review": "Internal tests contracts/test/names*.test.mjs (names-v16.test.mjs for 1.6.0). 1.5.0: independent review audit/fixall-20261224/names-15-review.md. The 1.6.0 changes (OYS-1172, OYS-1180, constructor seeding; owner approval 24 Dec 2026) have no independent review yet.",
+      "approval": "owner 24 Dec 2026: 7 deploy dan update semua web; blanket YA",
+      "previous": [
+        {
+          "address": "0xc9f19f884d2c8f37139d2165dff888e6a164c026",
+          "version": "1.5.0",
+          "deployTx": "0x48e969f438c6eaf261bc48992ca71fa66974e2f5bc76c97b4951bf74be5b32d2",
+          "block": 786227,
+          "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+          "deployedAt": "2026-12-23T14:29:41.799Z",
+          "gasUsed": 4451823,
+          "compiler": "v0.8.38+commit.1835d247",
+          "evmVersion": "paris",
+          "source": "contracts/src/OysBioNames.sol",
+          "runtimeCodeKeccak": "0x3bdc6bfa35d9af3f8d70a6d207961209c0d8f6c9a25d0b1ca23ea80b26a340ca",
+          "verified": true,
+          "difficulty": 18,
+          "period": 31536000,
+          "grace": 2592000,
+          "fee": "1000000000000000000000",
+          "feeVault": "0x842f1b0b10b44e374d8a80dd9fac17542908794c",
+          "standard": "ERC-721",
+          "review": "Internal review (contracts/test/names*.test.mjs) and a second internal review before the Mainnet deploy (verdict OK for Mainnet; one Low finding accepted). Audited internally; external audit commissioned once funding is available.",
+          "approval": "Owner approval 23 Dec 2026 (Names 1.5.0 to Mainnet)",
+          "verifiedAt": "2026-12-23T14:29:54.283Z",
+          "verification": {
+            "explorer": "https://explorer.oys.bio/address/0xc9f19f884d2c8f37139d2165dff888e6a164c026",
+            "match": "exact"
+          },
+          "retiredAt": "2026-12-23T19:03:37.000Z",
+          "replacedBy": "0xa459cb73a9b8d8d8201b989647585eea740c9245"
+        }
+      ],
+      "verifiedAt": "2026-12-23T19:04:58.254Z",
       "verification": {
-        "explorer": "https://explorer.oys.bio/address/0xc9f19f884d2c8f37139d2165dff888e6a164c026",
+        "explorer": "https://explorer.oys.bio/address/0xa459cb73a9b8d8d8201b989647585eea740c9245",
         "match": "exact"
       }
     },
@@ -1509,7 +1564,7 @@
       }
     ]
   },
-  "updated": "2026-12-23T17:14:53.739Z",
+  "updated": "2026-12-23T19:04:58.256Z",
   "mining": {
     "address": "0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
     "deployBlock": 8102,
