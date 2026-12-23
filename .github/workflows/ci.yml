@@ -59,6 +59,11 @@ jobs:
           echo "$RELEASE_SHA256  ../oysbio-linux-amd64" | sha256sum -c -
       - name: Tests (OysBio patches and EVM extension)
         working-directory: geth
+        # TestHybridNetworkThatChanges counts how many random networks end in a state an operator
+        # must solve and allows at most one in five. With 12 networks that ratio swings with the
+        # runner (0 to 3 of 12 on the same code); 40 networks keep it steady. Safety checks are unchanged.
+        env:
+          HYBRID_SEEDS: "40"
         run: go test ./params/ ./core/vm/... ./core/forkid/ ./consensus/clique/ ./crypto/ecies/ ./eth/protocols/eth/
 
   release-source:
@@ -99,4 +104,9 @@ jobs:
           echo "$BIN_SHA  ../rebuilt" | sha256sum -c -
       - name: Tests (consensus, finality, seal, EVM extension)
         working-directory: oysbio-source-${{ env.V }}
+        # TestHybridNetworkThatChanges counts how many random networks end in a state an operator
+        # must solve and allows at most one in five. With 12 networks that ratio swings with the
+        # runner (0 to 3 of 12 on the same code); 40 networks keep it steady. Safety checks are unchanged.
+        env:
+          HYBRID_SEEDS: "40"
         run: go test ./params/ ./core/vm/... ./core/forkid/ ./consensus/clique/ ./crypto/ecies/ ./eth/protocols/eth/
