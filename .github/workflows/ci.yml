@@ -81,14 +81,18 @@ jobs:
           cache: false
       - name: Download the signed release files
         run: |
-          V=$(ls release/notes/*.md | sed 's#.*/##; s#\.md$##' | sort -V | tail -1)
+          V=$(ls release/notes/*.md | sed 's#.*/##; s#\.md$##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          if ! printf '%s' "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then echo "::error::No release notes named <x.y.z>.md"; exit 1; fi
           echo "V=$V" >> "$GITHUB_ENV"
           mkdir rel && cd rel
           for f in SHA256SUMS SHA256SUMS.sig "oysbio-source-$V.tar.gz" "oysbio-$V-linux-amd64"; do
             curl -fsSL --retry 3 -o "$f" "https://docs.oys.bio/downloads/$V/$f"
           done
           ssh-keygen -Y verify -f ../release/allowed_signers -I release@oysbio -n file -s SHA256SUMS.sig < SHA256SUMS
-          grep -E " (oysbio-source-$V\.tar\.gz|oysbio-$V-linux-amd64)$" SHA256SUMS | sha256sum -c -
+          # both files must be listed: with one line missing, sha256sum -c would check only the other
+          awk -v a="oysbio-source-$V.tar.gz" -v b="oysbio-$V-linux-amd64" '{ n = $2; sub(/^\*/, "", n) } n == a || n == b' SHA256SUMS > want.sums
+          test "$(wc -l < want.sums)" -eq 2
+          sha256sum -c want.sums
           BIN=$(sha256sum "oysbio-$V-linux-amd64" | cut -d' ' -f1)
           grep -q "$BIN" "../release/notes/$V.md"
           echo "BIN_SHA=$BIN" >> "$GITHUB_ENV"
