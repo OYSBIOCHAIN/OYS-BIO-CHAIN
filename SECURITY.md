@@ -28,10 +28,10 @@ There is no bug bounty programme at this time.
 
 | Component | Supported |
 | --- | --- |
-| Node: 1.5.2 (Linux amd64 sha256 `6ef9635e…dd91`, the same binary as 1.5.1) | yes, the version running on both networks |
-| Node: 1.5.0 and 1.5.1 | follow both networks; please update to 1.5.2 (minimum priority fee of 1 gwei) |
-| Node: 1.4.0 | follows both networks; please update to 1.5.2 |
-| Node: 1.3.0 and 1.3.1 | follow the Mainnet; on the Testnet they stop at the private vault (block 642,000); please update to 1.5.2 |
+| Node: 1.6.1 (Linux amd64 sha256 `526f3bf7…25c0`) | yes, the version running on both networks; needed for the hybrid accounts from Testnet block 920,000 and Mainnet block 840,000 |
+| Node: 1.6.0 | no: it does not have the final hybrid account blocks and stops following there (Testnet block 920,000, Mainnet block 840,000); please update to 1.6.1 |
+| Node: 1.4.0 to 1.5.2 | follow both networks until the hybrid account blocks (Testnet 920,000, Mainnet 840,000), then stop at the first block with a hybrid transaction (type `0x50`); please update to 1.6.1 before them |
+| Node: 1.3.0 and 1.3.1 | no: on the Testnet they stop at the private vault (block 642,000); on the Mainnet they follow only until the hybrid account block (840,000); please update to 1.6.1 |
 | Node: releases before 1.3.0 | no: they stop at the allocation change (Mainnet block 520,000, Testnet block 612,800) |
 | OysBio Wallet, the explorer and the apps, oys.bio | reported here |
 | `@oysbio/sdk` | reported in its own repository, [OYSBIOCHAIN/OYS-BIO-SDK](https://github.com/OYSBIOCHAIN/OYS-BIO-SDK) |
