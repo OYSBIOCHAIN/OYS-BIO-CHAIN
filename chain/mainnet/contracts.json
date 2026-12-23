@@ -89,7 +89,7 @@
       "runtimeCodeKeccak": "0x273065c5ab752bee5e90e4213634b4c01e0ccb080e9fc9f473cb83af8f690c05",
       "verified": true,
       "review": "Internal review only (audit report revision 6.2). Independent security review still outstanding.",
-      "approval": "Approved by OysBio, 26 November 2026: reset everything, with the contracts as they are now (official genesis v2)",
+      "approval": "Instruksi pemilik di chat 26 November 2026: reset semua ulang beserta kontrak seperti sekarang (genesis resmi v2)",
       "verifiedAt": "2026-11-26T07:18:39.590Z",
       "verification": {
         "explorer": "http://127.0.0.1:4000/address/0xa62ae993f49289ae5280a1bb5960c26c2fad505a",
@@ -112,7 +112,7 @@
       "guardian": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
       "verified": true,
       "review": "Internal review only. Independent security review still outstanding (audit OYS-62).",
-      "approval": "Approved by OysBio, 26 November 2026: reset everything, with the contracts as they are now (official genesis v2)",
+      "approval": "Instruksi pemilik di chat 26 November 2026: reset semua ulang beserta kontrak seperti sekarang (genesis resmi v2)",
       "verifiedAt": "2026-11-26T07:19:36.028Z",
       "verification": {
         "explorer": "http://127.0.0.1:4000/address/0x7a0df6218244f87cb6abf2ad30a1d061e9afb0c0",
@@ -129,7 +129,7 @@
       "runtimeCodeKeccak": "0xac140d3e5291842cb50c6151792fefb5489608f3e1c79d61c75ccf89ea05c3da",
       "source": "contracts/src/OysBioMining.sol",
       "verified": true,
-      "approval": "Approved by OysBio, 26 November 2026: free mining earns only 0.1-2 OYS a day; for more, use a booster; it runs until the pool is empty (mining 1.2.0, mutation tests 30/30, dress rehearsal 7/7)",
+      "approval": "Instruksi pemilik 26 November 2026: mining gratis hanya dapat 0.1-2 OYS per hari, kalau mau banyak pakai booster; jalan sampai pool habis (mining 1.2.0, mutasi 30/30, gladi resik 7/7)",
       "verifiedAt": "2026-11-26T14:01:32.077Z",
       "verification": {
         "explorer": "http://127.0.0.1:4000/address/0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
@@ -146,7 +146,7 @@
       "runtimeCodeKeccak": "0xb8ae5ca6a64cf1537fda6b82f6a72daf3330341e93e97b4bc23702aba410e02f",
       "source": "contracts/src/OysBioValidatorStaking.sol",
       "verified": true,
-      "approval": "Approved by OysBio, 26 November 2026: go on and activate everything on mainnet (staking, mining and the rest), audit first and only then once sure (audit 7.8: attack tests 20/20, mutation tests 27/27, dress rehearsal 7/7)",
+      "approval": "Instruksi pemilik 26 November 2026: lanjut aktifkan semua di mainnet stake mining dll, audit dulu kalo sudah yakin baru (audit 7.8: uji serangan 20/20, mutasi 27/27, gladi resik 7/7)",
       "verifiedAt": "2026-11-26T13:27:21.190Z",
       "verification": {
         "explorer": "http://127.0.0.1:4000/address/0xb2551d2d3c62031135be4d7215f78a1bfdd45b35",
@@ -163,7 +163,7 @@
       "runtimeCodeKeccak": "0x1bafe89f7c16215782bdda67c144ae4d3054fde3704172e678e8cda00d4e345f",
       "source": "contracts/src/OysBioHolderStaking.sol",
       "verified": true,
-      "approval": "Approved by OysBio, 26 November 2026: go on and activate everything on mainnet (staking, mining and the rest), audit first and only then once sure (audit 7.8: attack tests 20/20, mutation tests 27/27, dress rehearsal 7/7)",
+      "approval": "Instruksi pemilik 26 November 2026: lanjut aktifkan semua di mainnet stake mining dll, audit dulu kalo sudah yakin baru (audit 7.8: uji serangan 20/20, mutasi 27/27, gladi resik 7/7)",
       "verifiedAt": "2026-11-26T13:27:23.587Z",
       "verification": {
         "explorer": "http://127.0.0.1:4000/address/0x9eba5e45130d460a758cc836af70c44ddecb1a94",
@@ -177,7 +177,7 @@
       "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
       "deployedAt": "2026-11-28T21:55:00.748Z",
       "verified": true,
-      "approval": "Approved by OysBio on 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed",
+      "approval": "Owner instruction of 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed",
       "source": "contracts/vendor/uniswap-v2/standard-input-periphery.json (contracts/WOYS.sol)",
       "compiler": "v0.6.6+commit.6c089d02",
       "verifiedAt": "2026-11-28T21:55:44.264Z",
@@ -194,7 +194,7 @@
       "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
       "deployedAt": "2026-11-28T21:55:04.035Z",
       "verified": true,
-      "approval": "Approved by OysBio on 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed",
+      "approval": "Owner instruction of 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed",
       "source": "contracts/vendor/uniswap-v2/standard-input-core.json (contracts/UniswapV2Factory.sol)",
       "compiler": "v0.5.16+commit.9c3226ce",
       "verifiedAt": "2026-11-28T21:55:48.256Z",
@@ -211,7 +211,7 @@
       "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
       "deployedAt": "2026-11-28T21:55:12.547Z",
       "verified": true,
-      "approval": "Approved by OysBio on 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed",
+      "approval": "Owner instruction of 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed",
       "source": "contracts/vendor/uniswap-v2/standard-input-periphery.json (contracts/UniswapV2Router02.sol)",
       "compiler": "v0.6.6+commit.6c089d02",
       "verifiedAt": "2026-11-28T21:55:50.029Z",
@@ -228,7 +228,7 @@
       "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
       "deployedAt": "2026-11-28T21:55:15.846Z",
       "verified": true,
-      "approval": "Approved by OysBio on 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed",
+      "approval": "Owner instruction of 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed",
       "version": "1.2.0",
       "source": "contracts/src/OysBioNFTMarket.sol",
       "runtimeCodeKeccak": "0xbccafc3e90848b847a0a4feaa8f7defef6c2dae34a90ad9a13bf91c386c02032",
@@ -257,7 +257,7 @@
       "feeVaultBlock": 184000,
       "verified": true,
       "review": "Internal review only (Foundry 13 tests, 15/15 mutants killed, lab fork test). Independent security review outstanding.",
-      "approval": "Approved by OysBio, 2 December 2026: deploy the mainnet fee vault now, with owner 0x8676…F26c",
+      "approval": "Owner 2 Dec 2026: Setuju: deploy vault mainnet sekarang dengan owner 0x8676…F26c",
       "verifiedAt": "2026-12-02T14:33:06.551Z",
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0x842f1b0b10b44e374d8a80dd9fac17542908794c",
@@ -274,7 +274,7 @@
       "runtimeCodeKeccak": "0xc940c5d88b333b0a7a2d5164d477e863ad6d91dc1aeb864d4b64cc2d3a13e14f",
       "source": "contracts/src/OysBioNFTMarketV2.sol",
       "verified": true,
-      "approval": "Approved by OysBio on 12 December 2026: install NFT market version 2 on Testnet and then Mainnet, with the same admin and guardian as the other contracts",
+      "approval": "Owner instruction of 12 December 2026: install NFT market version 2 on Testnet and then Mainnet, with the same admin and guardian as the other contracts",
       "verifiedAt": "2026-12-12T17:13:06.754Z",
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc",
@@ -301,7 +301,8 @@
       ],
       "threshold": 3,
       "maxHeldOys": 100000,
-      "depositsUntil": "2027-06-01T00:00:00.000Z",
+      "depositsUntil": "2100-01-01T00:00:00.000Z",
+      "rulesChanged": "Treasury timelock, 23 December 2026, tx 0xa024f2faa02122593aec2f0b878cfad1bf7c44fb95a302dfbda661ae56a60e89: deposits no longer end by themselves (owner, 17 December 2026); every other rule unchanged",
       "verified": true,
       "purpose": "Vault of the optional trial of private transactions",
       "review": "Internal review only (Foundry tests, a model test, mutation tests, tests with the real service). Not independently audited.",
@@ -339,7 +340,84 @@
       "source": "contracts/src/OysBioTimelock.sol (OpenZeppelin TimelockController 5.4.0)",
       "runtimeCodeKeccak": "0x1e87852471f4f51166df685546807d2fb47e9ec1ce2e6bb6ef6cfef4a89fa484",
       "delaySeconds": 172800,
-      "review": "Treasury timelock: owner or admin of the fee vault, the DEX and the NFT market. Same runtime code as the Testnet timelock; book entry added by the internal review of 22 Dec 2026 (C3)."
+      "review": "Treasury timelock: owner or admin of the fee vault, the DEX and the NFT market. Same runtime code as the Testnet timelock; book entry added by the internal review of 22 Dec 2026 (C3).",
+      "verified": true
+    },
+    "OysBioNames": {
+      "address": "0xc9f19f884d2c8f37139d2165dff888e6a164c026",
+      "version": "1.5.0",
+      "deployTx": "0x48e969f438c6eaf261bc48992ca71fa66974e2f5bc76c97b4951bf74be5b32d2",
+      "block": 786227,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-12-23T14:29:41.799Z",
+      "gasUsed": 4451823,
+      "compiler": "v0.8.38+commit.1835d247",
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioNames.sol",
+      "runtimeCodeKeccak": "0x3bdc6bfa35d9af3f8d70a6d207961209c0d8f6c9a25d0b1ca23ea80b26a340ca",
+      "verified": true,
+      "difficulty": 18,
+      "period": 31536000,
+      "grace": 2592000,
+      "fee": "1000000000000000000000",
+      "feeVault": "0x842f1b0b10b44e374d8a80dd9fac17542908794c",
+      "standard": "ERC-721",
+      "review": "Internal review (contracts/test/names*.test.mjs) and a second internal review before the Mainnet deploy (verdict OK for Mainnet; one Low finding accepted). Audited internally; external audit commissioned once funding is available.",
+      "approval": "Owner approval 23 Dec 2026 (Names 1.5.0 to Mainnet)",
+      "verifiedAt": "2026-12-23T14:29:54.283Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0xc9f19f884d2c8f37139d2165dff888e6a164c026",
+        "match": "exact"
+      }
+    },
+    "OysBioMultiSenderV3": {
+      "address": "0xa45efce96cbd2bba3c5ead5c55f9fcdfbc3a3d4a",
+      "version": "3.0.0",
+      "deployTx": "0x76fe5961d88e3d3bc36f10ed2336e7009766d0084150e3033519a76b4271a173",
+      "block": 789525,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-12-23T17:14:36.301Z",
+      "gasUsed": 1143547,
+      "compiler": "v0.8.38+commit.1835d247",
+      "evmVersion": "paris",
+      "sourceSha256": "6c827c93f7935b16501cc6d0111a2df2df69bcfdf70f4b283133c277018fec6e",
+      "source": "contracts/src/OysBioMultiSenderV3.sol",
+      "runtimeCodeKeccak": "0x43e5e40e5d8c733b757f832b7721db9027f426174ab76043f7db46741b28c234",
+      "admin": "0x20577897632de626241f02151f685e9ff420f5ee",
+      "guardian": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
+      "note": "Multi-Send version 3: a token transfer that reaches the recipient short (a fee on transfer, a rebasing balance) reverts the batch. The page still uses version 2 until it is switched.",
+      "review": "Internal review only; audited internally, external audit commissioned once funding is available.",
+      "verified": true,
+      "approval": "owner 24 Dec 2026, fix-all round 3 (OYS-60, OYS-275)",
+      "verifiedAt": "2026-12-23T17:14:52.262Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0xa45efce96cbd2bba3c5ead5c55f9fcdfbc3a3d4a",
+        "match": "exact"
+      }
+    },
+    "OysBioWoysUnwrapper": {
+      "address": "0xa6c89086c77fa8039b15b77e4b435950c0eb7d54",
+      "version": "1.0.0",
+      "deployTx": "0xeee6ce8da3d12114d4fc76a93d668642bebbe927e14745ca7b9ebe65a829b5c2",
+      "block": 789527,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-12-23T17:14:42.146Z",
+      "gasUsed": 311203,
+      "compiler": "v0.8.38+commit.1835d247",
+      "evmVersion": "paris",
+      "sourceSha256": "9b279ddf4a1d07fcce885ab7463c49679f20c0460b3841f2a4d9717ad025b2c3",
+      "source": "contracts/src/OysBioWoysUnwrapper.sol",
+      "runtimeCodeKeccak": "0x24a1bd7f7cba234825d3146b3f50a561264e9db005ad4c7c3db33120f4516e8b",
+      "woys": "0x1d67ee9fabd68cc2a9968073f8c2544cde8a3643",
+      "note": "Unwraps WOYS for a Safe: approve WOYS to this contract, then unwrap(amount) or unwrap(amount, to). No owner, holds nothing between calls.",
+      "review": "Internal review only; audited internally, external audit commissioned once funding is available.",
+      "verified": true,
+      "approval": "owner 24 Dec 2026, fix-all round 3 (OYS-60, OYS-275)",
+      "verifiedAt": "2026-12-23T17:14:53.737Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0xa6c89086c77fa8039b15b77e4b435950c0eb7d54",
+        "match": "exact"
+      }
     }
   },
   "genesisSafes": [
@@ -1431,7 +1509,7 @@
       }
     ]
   },
-  "updated": "2026-12-20T21:19:04.487Z",
+  "updated": "2026-12-23T17:14:53.739Z",
   "mining": {
     "address": "0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
     "deployBlock": 8102,
@@ -1456,7 +1534,7 @@
     "freeDailyCap": "2",
     "funded": "0",
     "boosterShop": null,
-    "note": "Mainnet, approved 26 November 2026. Starts at the block estimated for Network Launch. Free mining (no booster) pays an address at most 2 OYS per UTC day; a booster removes the limit. 0.1 OYS per solution, at most 3,600 OYS a day for all miners, until the pool is used up. Pool filled from the Mining rewards timelock (48-hour public queue, Mining rewards Safe 3 of 4). Booster shop not yet deployed: it needs a stablecoin on OysBio Mainnet; connect it with setBooster through the Mining timelock."
+    "note": "Mainnet, owner instructions 26 November 2026. Starts at the block estimated for Network Launch. Free mining (no booster) pays an address at most 2 OYS per UTC day; a booster removes the limit. 0.1 OYS per solution, at most 3,600 OYS a day for all miners, until the pool is used up. Pool filled from the Mining rewards timelock (48-hour public queue, Mining rewards Safe 3 of 4). Booster shop not yet deployed: it needs a stablecoin on OysBio Mainnet; connect it with setBooster through the Mining timelock."
   },
   "staking": {
     "address": "0xb2551d2d3c62031135be4d7215f78a1bfdd45b35",
@@ -1487,7 +1565,7 @@
       }
     ],
     "pool": "0",
-    "note": "Mainnet, approved 26 November 2026. Registrar = Validator staking rewards Safe (3 of 4). Reward pool filled from the Validator staking rewards timelock (48-hour public queue)."
+    "note": "Mainnet, owner instruction 26 November 2026. Registrar = Validator staking rewards Safe (3 of 4). Reward pool filled from the Validator staking rewards timelock (48-hour public queue)."
   },
   "holderStaking": {
     "address": "0x9eba5e45130d460a758cc836af70c44ddecb1a94",
@@ -1533,7 +1611,7 @@
       "address": "0xbef3725b8f6bbc9a8e47daf339e5765c2d546492",
       "version": "1.1.0",
       "replacedAt": "2026-11-26T14:01:11.272Z",
-      "why": "free daily cap (decided 26 November 2026); the old contract was never funded and never started"
+      "why": "free daily cap (owner 26 November 2026); the old contract was never funded and never started"
     }
   ],
   "swap": {
@@ -1545,7 +1623,7 @@
     "initCodeHash": "0xf892ce409450d289d9c10b45a438dbddc03da33da8bd86b60e44b71ae98f18eb",
     "admin": "0x20577897632de626241f02151f685e9ff420f5ee",
     "feeToSetter": "0x20577897632de626241f02151f685e9ff420f5ee",
-    "feeTo": "0x20577897632de626241f02151f685e9ff420f5ee",
+    "feeTo": "0x842f1b0b10b44e374d8a80dd9fac17542908794c",
     "feeBps": 30,
     "protocolFee": "on",
     "protocolFeeNote": "Of the 0.30% swap fee, 0.25% stays with liquidity providers and 0.05% (one sixth) is minted as pool tokens to feeTo at the next deposit or withdrawal.",
@@ -1557,7 +1635,7 @@
     "pairs": [],
     "listed": [],
     "note": "Mainnet. Constant-product AMM. Admin and fee address: the Treasury timelock (48 hours). No starting pools.",
-    "approval": "Approved by OysBio on 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed"
+    "approval": "Owner instruction of 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed"
   },
   "market": {
     "address": "0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc",
@@ -1565,12 +1643,12 @@
     "deployBlock": 472693,
     "admin": "0x20577897632de626241f02151f685e9ff420f5ee",
     "guardian": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
-    "feeRecipient": "0x20577897632de626241f02151f685e9ff420f5ee",
+    "feeRecipient": "0x842f1b0b10b44e374d8a80dd9fac17542908794c",
     "feeBps": 200,
     "maxFeeBps": 500,
     "maxRoyaltyBps": 1000,
     "note": "Mainnet. Admin and fee address: the Treasury timelock (48 hours); the guardian Safe can pause at once. Fixed-price ERC-721 sales for the native coin; the NFT stays with the seller until sold and must reach the buyer for the sale to complete. Fee 2%, creator royalty (ERC-2981) honoured up to 10%; a later rise of either does not reach a listing already made.",
-    "approval": "Approved by OysBio on 12 December 2026: install NFT market version 2 on Testnet and then Mainnet, with the same admin and guardian as the other contracts"
+    "approval": "Owner instruction of 12 December 2026: install NFT market version 2 on Testnet and then Mainnet, with the same admin and guardian as the other contracts"
   },
   "xchain": {
     "name": "OysBio private bridge (between chains)",

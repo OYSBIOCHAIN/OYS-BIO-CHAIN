@@ -49,16 +49,22 @@ interface IOysBioGuardedSafe {
 ///      (execTransactionFromModule) and the fallback handler (CompatibilityFallbackHandler answers EIP-1271
 ///      isValidSignature with the owners' ECDSA signatures alone, which Permit2 and other signature-based approvals
 ///      accept). setVault refuses a Safe with a module or a fallback handler, and after each transaction the vault
-///      approved the Safe must still have neither. When the guard is removed the Safe's vault is forgotten, so setting
+///      approved the Safe must still have neither, and must still run on the core contract (singleton, slot 0) it had
+///      when its vault was named. A delegatecall runs in the Safe's own storage and could write a module straight into
+///      the module mapping (Safe 1.4.1 checks only modules[msg.sender], not the list) or replace the singleton, so an
+///      approved transaction may delegatecall only the pinned MultiSendCallOnly 1.4.1, which makes plain calls only
+///      (0.2.0, continuous audit 22 December 2026, SC1). When the guard is removed the Safe's vault is forgotten, so setting
 ///      the guard again needs setVault again (and its checks). Approvals belong to an era of the Safe that ends when
 ///      the vault changes or the guard is removed, so an old approval never comes back. No owner, no upgrade.
 contract OysBioQuantumGuard {
-    string public constant VERSION = "0.1.0";
+    string public constant VERSION = "0.2.0";
     address private constant SENTINEL = address(0x1);
     /// @dev Safe 1.4.1: keccak256("guard_manager.guard.address")
     uint256 private constant GUARD_SLOT = 0x4a204f620c8c5ccdca3fd54d003badd85ba500436a431f0cbda4f558c93c34c8;
     /// @dev Safe 1.4.1: keccak256("fallback_manager.handler.address")
     uint256 private constant FALLBACK_HANDLER_SLOT = 0x6c9a6c4a39284e37ed1cf53d337577d14212a4870fb976a4366c693b939918d5;
+    /// @dev The runtime code of Safe 1.4.1 MultiSendCallOnly (keccak256; the canonical deployment, and the OysBio one).
+    bytes32 private constant MULTI_SEND_CALL_ONLY_CODEHASH = 0xecd5bd14a08c5d2122379900b2f272bdf107a7e92423c10dd5fe3254386c9939;
     bytes32 private constant DOMAIN_TYPEHASH = keccak256("EIP712Domain(uint256 chainId,address verifyingContract)");
     /// @notice The owners sign this (EIP-712, domain: chain id and this guard) to announce a removal.
     bytes32 public constant ANNOUNCE_TYPEHASH = keccak256("AnnounceRemoval(address safe,uint256 count)");
@@ -66,6 +72,8 @@ contract OysBioQuantumGuard {
     /// @notice How long an announced removal waits before the Safe may remove the guard without its vault; also the
     ///         least time between two announcements.
     uint256 public immutable removalDelay;
+    /// @notice The only contract an approved Safe transaction may delegatecall: a Safe 1.4.1 MultiSendCallOnly.
+    address public immutable multiSendCallOnly;
     /// @notice The quantum vault of each Safe (forgotten when the Safe removes the guard).
     mapping(address safe => address vault) public vaultOf;
     /// @notice The current era of each Safe: it grows when the Safe names a vault and when it removes this guard.
@@ -73,6 +81,8 @@ contract OysBioQuantumGuard {
     /// @notice The era in which the vault approved a Safe transaction hash that has not run yet (0: none). An approval
     ///         counts only in its own era.
     mapping(address safe => mapping(bytes32 safeTxHash => uint256 era)) public approvedIn;
+    /// @notice The Safe's core contract (singleton, slot 0) when it named its vault; it must not change while guarded.
+    mapping(address safe => address singleton) public singletonOf;
     /// @notice When an announced removal may run (0: none announced).
     mapping(address safe => uint256 time) public removalAt;
     /// @notice When the owners last announced a removal.
@@ -92,6 +102,9 @@ contract OysBioQuantumGuard {
     event Detached(address indexed safe, uint256 era);
 
     error BadDelay();
+    error BadMultiSend();
+    error DelegateCallRefused(address to);
+    error SingletonChanged();
     error BadVault();
     error NotASafe();
     error NotGuarded();
@@ -104,9 +117,11 @@ contract OysBioQuantumGuard {
     error RemovalPending();
     error TooSoon(uint256 notBefore);
 
-    constructor(uint256 removalDelay_) {
+    constructor(uint256 removalDelay_, address multiSendCallOnly_) {
         if (removalDelay_ < 1 days || removalDelay_ > 365 days) revert BadDelay();
+        if (multiSendCallOnly_.codehash != MULTI_SEND_CALL_ONLY_CODEHASH) revert BadMultiSend();
         removalDelay = removalDelay_;
+        multiSendCallOnly = multiSendCallOnly_;
     }
 
     modifier onlyVault(address safe) {
@@ -117,9 +132,13 @@ contract OysBioQuantumGuard {
     // ---------- called by a Safe, as a Safe transaction ----------
 
     /// @notice Names the calling Safe's quantum vault and starts a new era (older approvals end). Once the guard is set,
-    ///         changing the vault needs the current vault. The Safe must have no module and no fallback handler.
+    ///         changing the vault needs the current vault. The Safe must have no module and no fallback handler. Its
+    ///         core contract (singleton) is kept, and every transaction the vault approves must leave it as it is.
     function setVault(address vault) external {
         if (vault == address(0) || vault.code.length == 0) revert BadVault();
+        address singleton = _slot(msg.sender, 0);
+        if (singleton.code.length == 0) revert NotASafe();
+        singletonOf[msg.sender] = singleton;
         _checkNoBypass(msg.sender);
         uint256 e = era[msg.sender] + 1;
         era[msg.sender] = e;
@@ -208,7 +227,10 @@ contract OysBioQuantumGuard {
                     && refundReceiver == address(0)
             )
         ) return;
-        // everything else: the vault must have approved this very transaction, in the Safe's current era
+        // everything else: the vault must have approved this very transaction, in the Safe's current era. A delegatecall
+        // runs in the Safe's storage and could plant a module or a new singleton that no later check sees: only the
+        // pinned MultiSendCallOnly (plain calls only, so every change still goes through the Safe's own functions)
+        if (operation != 0 && to != multiSendCallOnly) revert DelegateCallRefused(to);
         bytes32 h = _safeTxHash(to, value, data, operation, safeTxGas, baseGas, gasPrice, gasToken, refundReceiver);
         if (approvedIn[msg.sender][h] != era[msg.sender]) revert NotApproved(h); // the era is not 0 here (a vault is named)
         delete approvedIn[msg.sender][h];
@@ -229,6 +251,7 @@ contract OysBioQuantumGuard {
             uint256 e = era[msg.sender] + 1;
             era[msg.sender] = e;
             delete vaultOf[msg.sender];
+            delete singletonOf[msg.sender];
             removalAt[msg.sender] = 0;
             lastAnnouncedAt[msg.sender] = 0;
             delete approvedRunning[msg.sender][txHash];
@@ -286,9 +309,11 @@ contract OysBioQuantumGuard {
         );
     }
 
-    /// @dev Neither a module nor a fallback handler (both act for the Safe without a Safe transaction), and this guard
-    ///      is not an owner (it would turn the escape hatch off: see announceRemoval).
+    /// @dev Neither a module nor a fallback handler (both act for the Safe without a Safe transaction), this guard
+    ///      is not an owner (it would turn the escape hatch off: see announceRemoval), and the Safe still runs on the
+    ///      singleton it had when it named its vault (a new one need not call the guard at all).
     function _checkNoBypass(address safe) private view {
+        if (_slot(safe, 0) != singletonOf[safe]) revert SingletonChanged();
         (address[] memory modules,) = IOysBioGuardedSafe(safe).getModulesPaginated(SENTINEL, 1);
         if (modules.length != 0) revert ModulesEnabled();
         if (_slot(safe, FALLBACK_HANDLER_SLOT) != address(0)) revert FallbackHandlerSet();
