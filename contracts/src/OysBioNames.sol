@@ -27,11 +27,12 @@ import {Strings} from "oz54/utils/Strings.sol";
 ///         becomes its primary name. While an address has a primary name that is registered or in grace, every further
 ///         name costs `fee`. The primary name is only ever a name the address registered itself or picked with setPrimary,
 ///         so received names do not count until their holder makes one of them primary (1.5.0). A free name
-///         lasts one period and renews free: each address renews one free name per period, from the last eighth of the
-///         period after its last free registration or renewal (freeRenewalFrom), so free names gathered by transfer cannot
-///         all be kept. An address with a primary name pays `fee` (1,000 OYS on the public networks) once for each
-///         further name, sent with register (exactly `fee`, no relayer) and passed on at once to `feeVault`. A bought name
-///         never expires (its expiry is PERMANENT, which travels with the token) and is never renewed (1.4.0: no yearly fee).
+///         lasts one period and renews free for the address that registered it (1.6.0): each address renews one free name
+///         per period, from the last eighth of the period after its last free registration or renewal (freeRenewalFrom);
+///         a received free name is kept only with makePermanent (exactly `fee`, once) or runs out. An address with a
+///         primary name pays `fee` (1,000 OYS on the public networks) once for each further name, sent with register
+///         (exactly `fee`, no relayer) and passed on at once to `feeVault`. A bought name never expires (its expiry is
+///         PERMANENT, which travels with the token) and is never renewed (1.4.0: no yearly fee).
 ///
 ///         Every registration and renewal also carries a proof of work (keccak256(name, owner, chainId, this contract,
 ///         round, powNonce) must start with difficultyOf(name) zero bits: `difficulty` for 8 to 10 characters, 2 more for 7,
@@ -54,11 +55,16 @@ import {Strings} from "oz54/utils/Strings.sol";
 ///      renews free whether or not it is the primary name (still one free renewal per address per period). Changes in 1.5.0
 ///      (independent review IR-1..IR-5): a transfer gives the receiver no primary name; the price depends on the primary
 ///      name only, so a registration burns at most one stale name (a stale primary name) and its gas is bounded; the
-///      Register signature binds the secret; useNonce voids outstanding signatures.
+///      Register signature binds the secret; useNonce voids outstanding signatures. Changes in 1.6.0 (OYS-1172, OYS-1180,
+///      owner approval 24 Dec 2026): only the address that registered a free name (registrant) renews it free, a received
+///      free name is kept with makePermanent (exactly `fee`, once) or runs out; a name burnt in a block cannot be registered
+///      again in that block (RemintSameBlock) and mintBlock tells a market which registration a token is; the constructor
+///      copies the names of the earlier registry (1.5.0 cannot be upgraded) with their holders, expiries, primary names
+///      and free-renewal times, and nothing can add or change a name after deployment except the public functions below.
 contract OysBioNames is ERC721Enumerable {
     using Strings for uint256;
 
-    string public constant VERSION = "1.5.0";
+    string public constant VERSION = "1.6.0";
     uint256 public constant MIN_LENGTH = 5;
     uint256 public constant MAX_LENGTH = 10;
     /// @notice A commitment can be revealed from this many blocks after the block that stored it ...
@@ -104,6 +110,26 @@ contract OysBioNames is ERC721Enumerable {
     mapping(address => uint64) public lastFree;
     /// @notice The next signature nonce of each address (registerFor, renewFor, releaseFor).
     mapping(address => uint256) public nonces;
+    /// @notice 1.6.0 (OYS-1180): the address that registered the name's current token (for a copied name: its holder at
+    ///         deployment); only it renews the name free. A transfer does not change it.
+    mapping(bytes32 => address) public registrant;
+    /// @notice 1.6.0 (OYS-1172): the block in which the name's current token was minted (0: none). A market or a buy guard
+    ///         records it with a listing and refuses a purchase when it changed.
+    mapping(bytes32 => uint64) public mintBlock;
+    /// @dev 1.6.0 (OYS-1172): the block in which the name was last burnt; it is not registered again in that block.
+    mapping(bytes32 => uint64) private _burntBlock;
+
+    /// @notice A name copied from the earlier registry at deployment (1.6.0): the name as its token id (bytes32, characters
+    ///         left-aligned), its holder, its expiry (PERMANENT for a bought name), the holder's last free registration or
+    ///         renewal (lastFree there) and whether it is the holder's primary name. (A bytes32 name keeps the constructor's
+    ///         argument decoder within the stack limit.)
+    struct Seed {
+        bytes32 name;
+        address holder;
+        uint64 expiry;
+        uint64 lastFree;
+        bool primary;
+    }
 
     struct Commit {
         uint64 blockNumber;
@@ -130,6 +156,9 @@ contract OysBioNames is ERC721Enumerable {
     event PrimarySet(address indexed owner, bytes32 indexed key, string name);
     /// @notice `owner` gave up signature nonce `nonce`: every signature it gave with that nonce is void (1.5.0).
     event NonceUsed(address indexed owner, uint256 nonce);
+    /// @notice `name` was copied from the earlier registry at deployment (1.6.0); Registered (paid 0) and, for a primary
+    ///         name, PrimarySet are emitted with it.
+    event Seeded(bytes32 indexed key, string name, address indexed holder, uint64 expiry, bool primary);
 
     error InvalidName();
     error ReservedName();
@@ -151,8 +180,16 @@ contract OysBioNames is ERC721Enumerable {
     error NotFreeYet(uint64 from);
     error FeeTransferFailed();
     error Permanent();
+    error RemintSameBlock();
+    error NotRegistrant();
+    error BadSeed();
 
-    constructor(uint8 difficulty_, uint64 period_, uint64 grace_, uint256 fee_, address feeVault_) ERC721("OysBio Names", "OYSNAME") {
+    /// @param seeds the names of the earlier registry (1.6.0 migration), each minted to its holder without proof of work or
+    ///        commitment; validated like a registration (valid, not reserved, no name or look-alike already held), a free
+    ///        name's expiry at most one period ahead and not past its grace period, at most one primary name per holder.
+    constructor(uint8 difficulty_, uint64 period_, uint64 grace_, uint256 fee_, address feeVault_, Seed[] memory seeds)
+        ERC721("OysBio Names", "OYSNAME")
+    {
         if (difficulty_ == 0 || difficulty_ > 58) revert BadConfig();
         if (period_ < 8 || period_ > 10 * 365 days || grace_ > 365 days) revert BadConfig();
         if (fee_ == 0 || feeVault_ == address(0)) revert BadConfig();
@@ -163,6 +200,7 @@ contract OysBioNames is ERC721Enumerable {
         feeVault = feeVault_;
         _chainId = block.chainid;
         _domain = _buildDomain();
+        for (uint256 i = 0; i < seeds.length; i++) _seed(seeds[i], period_, grace_);
     }
 
     // ------------------------------------------------------------------ writes
@@ -203,6 +241,20 @@ contract OysBioNames is ERC721Enumerable {
     function renewFor(string calldata name, address owner, uint256 deadline, uint256 powNonce, bytes calldata sig) external returns (uint64) {
         _useSignature(owner, deadline, _structHash(RENEW_TYPEHASH, name, owner, powNonce, deadline), sig);
         return _renew(name, owner, powNonce);
+    }
+
+    /// @notice 1.6.0 (OYS-1180): the holder of a free name that has not expired (a received one too) pays exactly `fee` once and
+    ///         the name never expires. Not for a name in its grace period: its holder renews it first (when it may) or loses it.
+    function makePermanent(string calldata name) external payable {
+        (bytes32 key,) = _parse(bytes(name));
+        if (key == 0) revert InvalidName();
+        if (_ownerOf(uint256(key)) != msg.sender) revert NotHolder();
+        if (_expiry[key] == PERMANENT) revert Permanent();
+        if (block.timestamp >= _expiry[key]) revert NameExpired();
+        if (msg.value != fee) revert WrongPayment(fee);
+        _expiry[key] = PERMANENT;
+        emit Renewed(key, name, msg.sender, PERMANENT, msg.value);
+        _payFee(msg.value);
     }
 
     /// @notice Gives up the caller's `name` at once (its token is burnt). The name and its look-alikes are free again.
@@ -395,6 +447,11 @@ contract OysBioNames is ERC721Enumerable {
         if (key == 0) revert InvalidName();
         if (_reserved(skel)) revert ReservedName();
         _checkPow(name, owner, 0, powNonce);
+        // OYS-1172 (1.6.0): a name burnt in this block (released, or freed as stale) is not registered again before the next
+        // block, so a purchase of the listed token waiting in the same block cannot be served a fresh token. Read before the
+        // stale burns below (a holder registering its own stale name burns and mints it in this one call) and checked after
+        // the commitment, so that every other refusal keeps its reason
+        bool burntHere = _burntBlock[key] == block.number;
 
         // the skeleton: refused while another (or the same) name holds it, the stale holder burnt
         bytes32 holder = _bySkeleton[skel];
@@ -417,16 +474,52 @@ contract OysBioNames is ERC721Enumerable {
         if (paid != price) revert WrongPayment(price);
         // last: the commitment, so that a refusal above names its real reason
         _useCommit(name, owner, secret);
+        if (burntHere) revert RemintSameBlock();
 
         // a bought name never expires; a free one lasts a period
         expiry = price == 0 ? uint64(block.timestamp) + period : PERMANENT;
         _expiry[key] = expiry;
         _bySkeleton[skel] = key;
+        registrant[key] = owner;
+        mintBlock[key] = uint64(block.number);
         _mint(owner, uint256(key));
         if (p == 0) _primary[owner] = key;
         if (price == 0) lastFree[owner] = uint64(block.timestamp);
         emit Registered(key, name, owner, expiry, price);
         _payFee(price);
+    }
+
+    /// @dev A name of the earlier registry (constructor only, 1.6.0): the checks of a registration without proof of work,
+    ///      commitment or payment, and the holder's state as it was there (expiry, registrant, primary name, lastFree).
+    ///      period_ and grace_ come from the constructor's arguments (immutables are not read during construction).
+    function _seed(Seed memory s, uint64 period_, uint64 grace_) private {
+        string memory n = _toString(s.name);
+        (bytes32 key, bytes32 skel) = _parse(bytes(n));
+        if (key == 0 || key != s.name) revert InvalidName();
+        if (_reserved(skel)) revert ReservedName();
+        // every token keeps its skeleton entry, so this also refuses a second copy of the same name
+        bytes32 holder = _bySkeleton[skel];
+        if (holder != 0) {
+            if (holder == key) revert NameTaken();
+            revert LookAlikeTaken();
+        }
+        if (s.holder == address(0) || s.expiry == 0 || s.lastFree > block.timestamp) revert BadSeed();
+        // a free name lasts at most one period from now; a name past its grace period is stale and not copied
+        if (s.expiry != PERMANENT && s.expiry > block.timestamp + period_) revert BadSeed();
+        if (block.timestamp >= uint256(s.expiry) + grace_) revert BadSeed();
+        _expiry[key] = s.expiry;
+        _bySkeleton[skel] = key;
+        registrant[key] = s.holder;
+        mintBlock[key] = uint64(block.number);
+        _mint(s.holder, uint256(key));
+        if (s.lastFree > lastFree[s.holder]) lastFree[s.holder] = s.lastFree;
+        emit Registered(key, n, s.holder, s.expiry, 0);
+        emit Seeded(key, n, s.holder, s.expiry, s.primary);
+        if (s.primary) {
+            if (_primary[s.holder] != 0) revert BadSeed();
+            _primary[s.holder] = key;
+            emit PrimarySet(s.holder, key, n);
+        }
     }
 
     /// @dev Free names only, one free renewal per address per period (lastFree), any free name the owner holds (1.4.0: not
@@ -437,6 +530,9 @@ contract OysBioNames is ERC721Enumerable {
         if (_ownerOf(uint256(key)) != owner) revert NotHolder();
         if (!_held(key)) revert NameExpired();
         if (_expiry[key] == PERMANENT) revert Permanent();
+        // OYS-1180 (1.6.0): a free name renews free only for the address that registered it; a received free name is kept
+        // with makePermanent (the fee, once) or runs out
+        if (registrant[key] != owner) revert NotRegistrant();
         _checkPow(name, owner, _expiry[key], powNonce);
         uint64 from = freeRenewalFrom(owner);
         if (block.timestamp < from) revert NotFreeYet(from);
@@ -565,6 +661,10 @@ contract OysBioNames is ERC721Enumerable {
         (, bytes32 skel) = _parse(bytes(_toString(key)));
         if (_bySkeleton[skel] == key) delete _bySkeleton[skel];
         delete _expiry[key];
+        // 1.6.0: every burn (release, a stale name freed) records its block and clears the registration's records
+        delete registrant[key];
+        delete mintBlock[key];
+        _burntBlock[key] = uint64(block.number);
         _burn(uint256(key));
     }
 
