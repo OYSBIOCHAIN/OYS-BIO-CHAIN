@@ -2,8 +2,12 @@
 
 ## Reporting a vulnerability
 
-Please report security issues privately, through GitHub's private vulnerability reporting for this repository
-(**Security** tab, **Report a vulnerability**). Do not open a public issue, pull request or discussion about it.
+Please report security issues privately, in one of these ways:
+
+- Email: [security@oys.bio](mailto:security@oys.bio)
+- GitHub's private vulnerability reporting for this repository (**Security** tab, **Report a vulnerability**)
+
+Do not open a public issue, pull request or discussion about it.
 
 Please include:
 
@@ -15,8 +19,8 @@ Please include:
 Test only on the Testnet or on a local chain. Do not attack the Mainnet, other people's funds or the public RPC
 endpoints, and do not access data that is not yours.
 
-You will receive an answer in the report itself. Fixes to the node are shipped as a scheduled release that every
-validator installs; we publish the advisory once the fix is live.
+You will receive an answer by email, or in the report itself on GitHub. Fixes to the node are shipped as a scheduled
+release that every validator installs; we publish the advisory once the fix is live.
 
 There is no bug bounty programme at this time.
 
