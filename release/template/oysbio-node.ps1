@@ -26,8 +26,8 @@ $Here = $PSScriptRoot
 
 # ---- settings (node.env uses KEY=value lines, # comments)
 $cfg = @{
-    ROLE = 'fullnode'; DATA_DIR = (Join-Path $Here 'data'); NAT = 'any'; P2P_PORT = '__P2P_PORT__'; DISCOVERY = '1'
-    MIN_TIP_WEI = '1'; HTTP_ADDR = '127.0.0.1'; HTTP_PORT = '__HTTP_PORT__'; WS_PORT = '__WS_PORT__'; CACHE_MB = '1024'
+    ROLE = 'fullnode'; DATA_DIR = (Join-Path $Here 'data'); NAT = 'any'; P2P_PORT = '__P2P_PORT__'; DISCOVERY = '0'
+    MIN_TIP_WEI = '1000000000'; HTTP_ADDR = '127.0.0.1'; HTTP_PORT = '__HTTP_PORT__'; WS_PORT = '__WS_PORT__'; CACHE_MB = '1024'
     EXTRA_PEERS = ''; TRUSTED_PEERS = ''; MAX_PEERS = '50'; HTTP_VHOSTS = '*'
 }
 $envFile = if ($env:OYSBIO_ENV) { $env:OYSBIO_ENV } else { Join-Path $Here 'node.env' }
@@ -136,8 +136,9 @@ switch ($Command) {
         [IO.File]::WriteAllText((Join-Path $Data 'config.toml'), "[Node.P2P]`nStaticNodes = [$list]`nBootstrapNodes = [$list]`nTrustedNodes = [$trusted]`n")
         $a = @('--config', (Join-Path $Data 'config.toml'), '--datadir', $Data, '--networkid', "$(ChainId)",
             '--syncmode', 'full', '--gcmode', 'archive', '--snapshot=false', '--cache', $cfg.CACHE_MB, '--port', $cfg.P2P_PORT, '--nat', $cfg.NAT, '--maxpeers', $cfg.MAX_PEERS,
-            '--ipcpath', $IpcName, '--authrpc.port', '0', '--miner.gasprice', $cfg.MIN_TIP_WEI)
-        if ($cfg.DISCOVERY -ne '1') { $a += '--nodiscover' }
+            '--ipcpath', $IpcName, '--authrpc.port', '0', '--miner.gasprice', $cfg.MIN_TIP_WEI, '--txpool.pricelimit', $cfg.MIN_TIP_WEI)
+        # A validator never runs peer discovery: it talks only to its listed peers, whatever DISCOVERY says.
+        if ($cfg.ROLE -eq 'validator' -or $cfg.DISCOVERY -ne '1') { $a += '--nodiscover' }
         switch ($cfg.ROLE) {
             'validator' {
                 $addr = Address

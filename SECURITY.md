@@ -24,9 +24,10 @@ There is no bug bounty programme at this time.
 
 | Component | Supported |
 | --- | --- |
-| Node: 1.5.0 (Linux amd64 sha256 `92b01770…fc95`) | yes, the version running on both networks; every validator needs it |
-| Node: 1.4.0 | follows both networks; please update to 1.5.0 |
-| Node: 1.3.0 and 1.3.1 | follow the Mainnet; on the Testnet they stop at the private vault (block 642,000); please update to 1.5.0 |
+| Node: 1.5.2 (Linux amd64 sha256 `6ef9635e…dd91`, the same binary as 1.5.1) | yes, the version running on both networks |
+| Node: 1.5.0 and 1.5.1 | follow both networks; please update to 1.5.2 (minimum priority fee of 1 gwei) |
+| Node: 1.4.0 | follows both networks; please update to 1.5.2 |
+| Node: 1.3.0 and 1.3.1 | follow the Mainnet; on the Testnet they stop at the private vault (block 642,000); please update to 1.5.2 |
 | Node: releases before 1.3.0 | no: they stop at the allocation change (Mainnet block 520,000, Testnet block 612,800) |
 | OysBio Wallet, the explorer and the apps, oys.bio | reported here |
 | `@oysbio/sdk` | reported in its own repository, [OYSBIOCHAIN/OYS-BIO-SDK](https://github.com/OYSBIOCHAIN/OYS-BIO-SDK) |

@@ -26,8 +26,8 @@ ROLE="${ROLE:-fullnode}"                       # fullnode | rpc | validator
 DATA_DIR="${DATA_DIR:-$HERE/data}"
 NAT="${NAT:-any}"
 P2P_PORT="${P2P_PORT:-__P2P_PORT__}"
-DISCOVERY="${DISCOVERY:-1}"
-MIN_TIP_WEI="${MIN_TIP_WEI:-1}"
+DISCOVERY="${DISCOVERY:-0}"
+MIN_TIP_WEI="${MIN_TIP_WEI:-1000000000}"
 HTTP_ADDR="${HTTP_ADDR:-127.0.0.1}"
 HTTP_PORT="${HTTP_PORT:-__HTTP_PORT__}"
 WS_PORT="${WS_PORT:-__WS_PORT__}"
@@ -127,8 +127,9 @@ cmd_start() {
 
   local args=(--config "$DATA_DIR/config.toml" --datadir "$DATA_DIR" --networkid "$(chain_id)"
     --syncmode full --gcmode archive --snapshot=false --cache "$CACHE_MB" --port "$P2P_PORT" --nat "$NAT" --maxpeers "$MAX_PEERS"
-    --ipcpath oysbio.ipc --authrpc.addr 127.0.0.1 --authrpc.port 0 --miner.gasprice "$MIN_TIP_WEI")
-  [ "$DISCOVERY" = 1 ] || args+=(--nodiscover)
+    --ipcpath oysbio.ipc --authrpc.addr 127.0.0.1 --authrpc.port 0 --miner.gasprice "$MIN_TIP_WEI" --txpool.pricelimit "$MIN_TIP_WEI")
+  # A validator never runs peer discovery: it talks only to its listed peers, whatever DISCOVERY says.
+  if [ "$ROLE" = validator ] || [ "$DISCOVERY" != 1 ]; then args+=(--nodiscover); fi
   case "$ROLE" in
     validator)
       local a; a="$(address)"

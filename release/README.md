@@ -63,9 +63,11 @@ A validator leaves the same way, with `vote remove 0x<address>`.
 
 ## Current release
 
-Both networks run release 1.5.0 (Linux amd64 binary sha256
-`92b01770c66cb33e1a9f5709a17917ac103774e6e4fcefe63f0863760c16fc95`). It brings hybrid finality from Mainnet block 730,000
-and Testnet block 810,000 ([notes](notes/1.5.0.md)); every validator needs it before that block. It also carries the private
+Both networks run release 1.5.2 (Linux amd64 binary sha256
+`6ef9635ee5e7086e9a69908ed289af37b9bc48d7d07cf3bb40612cdec27add91`, the binary of 1.5.1). It sets the minimum priority fee
+of every node to 1 gwei and keeps validators without peer discovery ([notes](notes/1.5.2.md)); 1.5.1 repaired the
+validator lock ([notes](notes/1.5.1.md)). Hybrid finality runs from Mainnet block 730,000 and Testnet block 810,000
+([notes](notes/1.5.0.md)). It also carries the private
 vault of the Testnet from block 642,000, the one-time allocation change at Mainnet block
 520,000 and Testnet block 612,800, the hybrid validator seal (ML-DSA-44 next to secp256k1) from Mainnet block 457,750 and
 Testnet block 555,000 with the validators' public keys, and sends new blocks to every peer at once. Other nodes need

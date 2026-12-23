@@ -5,7 +5,25 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Node and network rules
 
-### 1.5.0 — 2026-12-20 (current on both networks)
+### 1.5.2 — 2026-12-23 (current on both networks)
+
+- A release of the node package on the source of 1.5.1: the binaries are the same, byte for byte (Linux amd64 sha256
+  `6ef9635ee5e7086e9a69908ed289af37b9bc48d7d07cf3bb40612cdec27add91`), rebuilt from `oysbio-source-1.5.2.tar.gz`
+  ([notes](release/notes/1.5.2.md)).
+- Minimum priority fee of 1 gwei on every node of both networks: `MIN_TIP_WEI=1000000000` by default, passed as
+  `--txpool.pricelimit` and `--miner.gasprice`, so a lower tip is refused when it is sent instead of waiting in the pool.
+- A validator always runs without peer discovery; a full or RPC node uses discovery only with `DISCOVERY=1` (the default is
+  now 0). No rule about valid blocks, sealing or the `safe` block changes.
+
+### 1.5.1 — 2026-12-23
+
+- Repairs to the validator lock and the node around it: a lock that cannot be read makes a validator wait instead of
+  starting without one, a lock file that cannot be used is never overwritten, `debug_confirmSafe` stores the lock first,
+  a chain that passes the lock is refused while its block is missing, and peers on another chain are asked at most once a
+  minute. The `finalized` tag answers with the `safe` block until a block is finalised. A post-quantum seal key file
+  that others can read is refused. Built without cgo. No rule about valid blocks changes ([notes](release/notes/1.5.1.md)).
+
+### 1.5.0 — 2026-12-20
 
 - Hybrid finality, from Mainnet block 730,000 and Testnet block 810,000: the `safe` block goes on while validators are
   offline, as long as more than half of them seal. At most three validators make a block safe (more than half from six on),
