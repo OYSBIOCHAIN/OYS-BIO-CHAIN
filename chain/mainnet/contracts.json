@@ -305,7 +305,7 @@
       "verified": true,
       "purpose": "Vault of the optional trial of private transactions",
       "review": "Internal review only (Foundry tests, a model test, mutation tests, tests with the real service). Not independently audited.",
-      "approval": "Owner, 16 December 2026: optional trial without an independent audit, limits 100,000 OYS, deposits end 1 June 2027",
+      "approval": "Owner, 16 December 2026: optional trial without an independent audit, limits 100,000 OYS; deposits have no end that comes by itself (the Treasury timelock set 1 January 2100 on 23 December 2026)",
       "verifiedAt": "2026-12-16T17:09:04.731Z",
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0x1a0f22d8bf6542006d4011925b016489992d2817",
