@@ -121,7 +121,7 @@ the existing validators: see [release/README.md](release/README.md).
 | NFT market (version 2) | [`0xb4d4b09F4D6A5c9b02649605d50766eC9d4eB8cc`](https://explorer.oys.bio/address/0xb4d4b09F4D6A5c9b02649605d50766eC9d4eB8cc) |
 | Multi-Send V2 | [`0x7A0df6218244f87cB6aBF2ad30a1d061e9AFb0C0`](https://explorer.oys.bio/address/0x7A0df6218244f87cB6aBF2ad30a1d061e9AFb0C0) |
 | Safe proxy factory (Safe 1.4.1) | [`0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67`](https://explorer.oys.bio/address/0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67) |
-| Private transfers: vault of the optional trial, until 1 June 2027 | [`0x1a0F22d8BF6542006d4011925B016489992d2817`](https://explorer.oys.bio/address/0x1a0F22d8BF6542006d4011925B016489992d2817) |
+| Private transfers: vault of the optional trial | [`0x1a0F22d8BF6542006d4011925B016489992d2817`](https://explorer.oys.bio/address/0x1a0F22d8BF6542006d4011925B016489992d2817) |
 
 Every contract is verified on the explorer. The full list, with the vesting contracts, Safes and timelocks of each
 allocation, is in [`chain/mainnet/contracts.json`](chain/mainnet/contracts.json) and on
@@ -180,13 +180,13 @@ lock, and release 1.5.2 the minimum priority fee of 1 gwei; rebuild each from
 
 ## Security
 
-Every change goes through an internal security review (revision 12.17 of 23 December 2026; a summary is on
+Every change goes through an internal security review (revision 12.18 of 23 December 2026; a summary is on
 [oys.bio/security](https://oys.bio/security)). It is not an independent audit. An independent review of the
 consensus patches, the EVM extension, the vesting contract, and the release contract with its price reserve is
 required before Network Launch. OysBio DeFi (the
 token exchange and the NFT market) runs on the Mainnet since 29 November 2026 on that internal review; its
 independent audit is still to come. Private transfers are an optional trial on the Mainnet since 17 December 2026, also on
-that internal review only: at most 100,000 OYS, deposits until 1 June 2027. The bridge to Sepolia runs on the Testnet only, with test funds.
+that internal review only: at most 100,000 OYS, without a fixed end. The bridge to Sepolia runs on the Testnet only, with test funds.
 
 > [!IMPORTANT]
 > Found a vulnerability? Report it privately: Security tab, "Report a vulnerability" (see [SECURITY.md](SECURITY.md)).
