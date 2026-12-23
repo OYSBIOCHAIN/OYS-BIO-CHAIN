@@ -40,9 +40,8 @@ There is no bug bounty programme at this time.
 ## Security reviews
 
 Every change goes through an internal security review; a summary of the current revision is published at
-[oys.bio/security](https://oys.bio/security). The internal review is not an independent audit. Independent reviews of
-the consensus patches, the EVM extension, the vesting contract, and the release contract with its price reserve are
-required before Network Launch and will be published here when they are done.
+[oys.bio/security](https://oys.bio/security). The node, its patches and the contracts have been audited internally; an
+external audit will be commissioned once funding is available.
 
 ## Finality
 

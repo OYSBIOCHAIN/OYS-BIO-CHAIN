@@ -1,6 +1,9 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Report a security vulnerability
+  - name: Report a security vulnerability by email
+    url: https://oys.bio/security
+    about: Email security@oys.bio (the address is on this page). Report security issues privately, never in a public issue.
+  - name: Report a security vulnerability on GitHub
     url: https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/security/advisories/new
     about: Report security issues privately, never in a public issue.
   - name: Developer documentation
