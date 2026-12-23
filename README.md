@@ -180,7 +180,7 @@ lock, and release 1.5.2 the minimum priority fee of 1 gwei; rebuild each from
 
 ## Security
 
-Every change goes through an internal security review (revision 12.14 of 23 December 2026; a summary is on
+Every change goes through an internal security review (revision 12.15 of 23 December 2026; a summary is on
 [oys.bio/security](https://oys.bio/security)). It is not an independent audit. An independent review of the
 consensus patches, the EVM extension, the vesting contract, and the release contract with its price reserve is
 required before Network Launch. OysBio DeFi (the
