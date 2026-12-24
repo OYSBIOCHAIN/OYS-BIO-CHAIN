@@ -183,11 +183,11 @@ seal key of a new Mainnet validator; rebuild each from
 ## Security
 
 Every change goes through an internal security review (revision 12.21 of 24 December 2026; a summary is on
-[oys.bio/security](https://oys.bio/security)). It is not an independent audit. An independent review of the
+[oys.bio/security](https://oys.bio/security)). It is not an external audit. An external review of the
 consensus patches, the EVM extension, the vesting contract, and the release contract with its price reserve is
 required before Network Launch. OysBio DeFi (the
 token exchange and the NFT market) runs on the Mainnet since 29 November 2026 on that internal review; its
-independent audit is still to come. Private transfers are an optional trial on the Mainnet since 17 December 2026, also on
+external audit is still to come. Private transfers are an optional trial on the Mainnet since 17 December 2026, also on
 that internal review only: at most 100,000 OYS, without a fixed end. The bridge to Sepolia runs on the Testnet only, with test funds.
 
 > [!IMPORTANT]
