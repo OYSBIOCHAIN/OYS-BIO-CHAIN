@@ -140,9 +140,9 @@ allocation, is in [`chain/mainnet/contracts.json`](chain/mainnet/contracts.json)
 
 ## Releases and reproducible builds
 
-The Mainnet runs node release **1.6.2** (hybrid accounts from Mainnet block 840,000 and the hybrid seal key of a new
-Mainnet validator); on the Testnet, 1.6.1 and 1.6.2 follow the same chain (hybrid accounts from Testnet block 920,000).
-Every node needs 1.6.2 on the Mainnet and 1.6.1 or later on the Testnet. Each [release](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases)
+Both networks run node release **1.6.3** (fixes in the transaction pool, the sync and the RPC interface; hybrid
+accounts from Mainnet block 840,000 and Testnet block 920,000, and the hybrid seal key of a new Mainnet validator).
+Every node needs 1.6.2 or later on the Mainnet and 1.6.1 or later on the Testnet; 1.6.3 is recommended on both. Each [release](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases)
 carries the binaries for Linux, macOS and Windows, the operator packages of both networks, `SHA256SUMS` and the full
 source (`oysbio-source-<version>.tar.gz`), which rebuilds the binaries byte for byte with the command in the
 package's `source/BUILD.md`. The [Release workflow](.github/workflows/release.yml) attaches only files that match
@@ -174,15 +174,15 @@ Release 1.0.4 adds the fee vault on top, release 1.0.5 a crash fix in Clique hea
 the hybrid validator seal on the Testnet, release 1.2.0 the same seal on the Mainnet, release 1.2.1 faster block
 propagation, release 1.3.0 the one-time allocation change, release 1.3.1 a `safe` tag that never goes back and one
 sealed block per parent, release 1.4.0 the private vault of the Testnet, release 1.5.0 hybrid finality, release 1.5.1 repairs to the validator
-lock, release 1.5.2 the minimum priority fee of 1 gwei, release 1.6.1 hybrid accounts, and release 1.6.2 the hybrid
-seal key of a new Mainnet validator; rebuild each from
+lock, release 1.5.2 the minimum priority fee of 1 gwei, release 1.6.1 hybrid accounts, release 1.6.2 the hybrid
+seal key of a new Mainnet validator, and release 1.6.3 fixes in the pool, the sync and the RPC interface; rebuild each from
 `oysbio-source-<version>.tar.gz` on its release page.
 
 </details>
 
 ## Security
 
-Every change goes through an internal security review (revision 12.22 of 24 December 2026; a summary is on
+Every change goes through an internal security review (revision 12.23 of 24 December 2026; a summary is on
 [oys.bio/security](https://oys.bio/security)). It is not an external audit. An external review of the
 consensus patches, the EVM extension, the vesting contract, and the release contract with its price reserve is
 required before Network Launch. OysBio DeFi (the

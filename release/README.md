@@ -63,8 +63,9 @@ A validator leaves the same way, with `vote remove 0x<address>`.
 
 ## Current release
 
-The Mainnet runs release 1.6.2 (Linux amd64 binary sha256
-`e09a65b09a4d0d58f4745b16dbc1d6cff65b0987d98101f5e3a721cffac05cbb`). It adds the hybrid seal key of a new Mainnet
+Both networks run release 1.6.3 (Linux amd64 binary sha256
+`f4d27e8d8eb295bc227c3f8e2fe7b65f27f477db69e0cc0dac80ea0772ac8eb3`): fixes in the transaction pool, the sync and the RPC
+interface, with no change to the chain rules ([notes](notes/1.6.3.md)). 1.6.2 added the hybrid seal key of a new Mainnet
 validator ([notes](notes/1.6.2.md)) to 1.6.1, which brings hybrid accounts from Mainnet block 840,000 and Testnet block
 920,000 ([notes](notes/1.6.1.md)); on the Testnet, 1.6.1 and 1.6.2 follow the same chain. 1.5.2 set the minimum
 priority fee of every node to 1 gwei and keeps validators without peer discovery ([notes](notes/1.5.2.md)); 1.5.1 repaired the
@@ -73,7 +74,7 @@ validator lock ([notes](notes/1.5.1.md)). Hybrid finality runs from Mainnet bloc
 vault of the Testnet from block 642,000, the one-time allocation change at Mainnet block
 520,000 and Testnet block 612,800, the hybrid validator seal (ML-DSA-44 next to secp256k1) from Mainnet block 457,750 and
 Testnet block 555,000 with the validators' public keys, and sends new blocks to every peer at once. Every node needs
-1.6.2 on the Mainnet and 1.6.1 or later on the Testnet.
+1.6.2 or later on the Mainnet and 1.6.1 or later on the Testnet; 1.6.3 is recommended on both.
 The source is
 published with each release as `oysbio-source-<version>.tar.gz` and rebuilds byte for byte with the command in the package's `source/BUILD.md`. The CI workflow of this repository rebuilds the
 previous release, 1.0.3 with the OysBio EVM extension (`f99e9ac8f3bf8408c27d59d3e70bf5cff06b62dd1015c3ebfe0f022980f17eaa`),

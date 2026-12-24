@@ -17,7 +17,7 @@ env:
   GO_VERSION: '1.27.4'
   GETH_COMMIT: c5ba367eb6232e3eddd7d6226bfd374449c63164
   # Linux amd64 binary of release 1.0.3 (+ OysBio EVM extension), the last one rebuilt here from upstream + public patches.
-  # The nodes now run 1.6.2 on the Mainnet and 1.6.1 on the Testnet; the newest release is rebuilt from its source tarball, checked by its release/notes/<x.y.z>.md.
+  # The nodes now run 1.6.3 on both networks; the newest release is rebuilt from its source tarball, checked by its release/notes/<x.y.z>.md.
   RELEASE_SHA256: f99e9ac8f3bf8408c27d59d3e70bf5cff06b62dd1015c3ebfe0f022980f17eaa
 
 jobs:

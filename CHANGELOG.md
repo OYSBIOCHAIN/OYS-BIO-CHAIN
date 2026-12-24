@@ -5,7 +5,21 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Node and network rules
 
-### 1.6.2 — 2026-12-24 (current on the Mainnet)
+### 1.6.3 — 2026-12-24 (current on both networks)
+
+- Transaction pool: a hybrid transaction (`0x50`) that an earlier transaction of the same account made invalid (signed
+  with the old key after a rotation, or a second enrolment) is dropped, and the later transactions of that account go back
+  to the queue. The ML-DSA-44 signature of a new hybrid transaction is checked before the pool lock, and a pending one is
+  not verified again at each block while the key of its account is unchanged.
+- RPC: the sender of a pending transaction is recovered with the rules of the next block, so a hybrid transaction sent
+  one block before the hybrid account block no longer shows the zero address.
+- Sync: a peer that keeps offering a heavier chain the node refuses is disconnected after three such syncs and not used
+  for a sync for ten minutes.
+- No rule about valid blocks, sealing or the `safe` block changes; a node can go back to 1.6.2 (Mainnet) or 1.6.1
+  (Testnet). Linux amd64 binary sha256 `f4d27e8d8eb295bc227c3f8e2fe7b65f27f477db69e0cc0dac80ea0772ac8eb3`, rebuilt from
+  `oysbio-source-1.6.3.tar.gz` ([notes](release/notes/1.6.3.md)).
+
+### 1.6.2 — 2026-12-24
 
 - The ML-DSA-44 public key of a new Mainnet validator is added to the hybrid seal schedule of the Mainnet; the keys that
   have already sealed blocks stay unchanged. No fork block: the fork ID stays the same, and a node that updates from
