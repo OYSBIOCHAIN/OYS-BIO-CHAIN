@@ -182,7 +182,7 @@ seal key of a new Mainnet validator, and release 1.6.3 fixes in the pool, the sy
 
 ## Security
 
-Every change goes through an internal security review (revision 12.25 of 24 December 2026; a summary is on
+Every change goes through an internal security review (revision 12.26 of 24 December 2026; a summary is on
 [oys.bio/security](https://oys.bio/security)). It is not an external audit. An external review of the
 consensus patches, the EVM extension, the vesting contract, and the release contract with its price reserve is
 required before Network Launch. OysBio DeFi (the
