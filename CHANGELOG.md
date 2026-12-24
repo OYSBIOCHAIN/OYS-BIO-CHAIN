@@ -5,7 +5,33 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Node and network rules
 
-### 1.5.2 — 2026-12-23 (current on both networks)
+### 1.6.2 — 2026-12-24 (current on the Mainnet)
+
+- The ML-DSA-44 public key of a new Mainnet validator is added to the hybrid seal schedule of the Mainnet; the keys that
+  have already sealed blocks stay unchanged. No fork block: the fork ID stays the same, and a node that updates from
+  1.6.1 keeps its chain.
+- Required on every Mainnet node: a node on 1.6.1 or older refuses the blocks the new validator seals. The new validator
+  was voted in on 24 December 2026 at Mainnet block 798,073. A node that has run 1.6.2 must not go back to 1.6.1.
+- No Testnet rule changes: 1.6.1 and 1.6.2 follow the same Testnet chain. Linux amd64 binary sha256
+  `e09a65b09a4d0d58f4745b16dbc1d6cff65b0987d98101f5e3a721cffac05cbb`, rebuilt from `oysbio-source-1.6.2.tar.gz`
+  ([notes](release/notes/1.6.2.md)).
+
+### 1.6.1 — 2026-12-24
+
+- Hybrid accounts, from Mainnet block 840,000 and Testnet block 920,000: a transaction of type `0x50` carries hybrid
+  signatures (ECDSA + ML-DSA-44, FIPS 204), and an account can enrol an ML-DSA-44 public key with it. An enrolled account
+  sends only hybrid transactions, and `ecrecover` returns no address for it, so permits and other off-chain secp256k1
+  approvals of that account stop working. Enrolment is open on both networks; `oys_pqAccount` shows whether an account
+  is enrolled.
+- The block is part of the fork ID: every node needs 1.6.1 or later before the block of its network (on the Mainnet now
+  1.6.2). A Mainnet node on 1.5.2 or older refuses the first block with a hybrid transaction; a Testnet node on 1.6.0
+  stops at block 920,000 (1.6.0 had 1,200,000). A node upgraded late goes back to the block before the fork by itself.
+- Overrides of these blocks on the Mainnet and the Testnet need `--override.oysbio-pqconfirm=<chain id>`. Rule in
+  `core/oysbio_pqtx.go`, schedule in `params/oysbio_pqtx.go`. Linux amd64 binary sha256
+  `526f3bf73228655e1fb7a19cc6fa50e4a33ba5f17b74f23ce1e675bc2e3425c0`, rebuilt from `oysbio-source-1.6.1.tar.gz`
+  ([notes](release/notes/1.6.1.md)).
+
+### 1.5.2 — 2026-12-23
 
 - A release of the node package on the source of 1.5.1: the binaries are the same, byte for byte (Linux amd64 sha256
   `6ef9635ee5e7086e9a69908ed289af37b9bc48d7d07cf3bb40612cdec27add91`), rebuilt from `oysbio-source-1.5.2.tar.gz`
