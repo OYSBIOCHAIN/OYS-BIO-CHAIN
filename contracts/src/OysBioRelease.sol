@@ -77,7 +77,7 @@ contract OysBioRelease is ReentrancyGuard {
         uint128 ask; // dollars (6 decimals) for one OYS, at least MIN_ASK; 0 = not for sale
     }
 
-    string public constant VERSION = "1.2.0";
+    string public constant VERSION = "1.3.0";
     uint256 public constant APR_BPS = 700;
     uint256 public constant MIN_ASK = 600_000;
     /// @notice While a sale buyer waits at this price or less, nobody else's request can be bought.
@@ -157,8 +157,8 @@ contract OysBioRelease is ReentrancyGuard {
     error NotOwner(address caller);
     error NotAvailable(uint256 wanted, uint256 available);
     error RequestTooSmall(uint256 amount, uint256 min);
+    error StakeTooSmall(uint256 amount, uint256 min);
     error AskTooLow(uint256 ask, uint256 min);
-    error BuyersFirst();
     error OnlyAllocations();
     error BoughtTooLittle(uint256 bought, uint256 min);
     error MoreGasNeeded();
@@ -272,12 +272,15 @@ contract OysBioRelease is ReentrancyGuard {
         return stakeFor(msg.sender);
     }
 
-    /// @notice Stakes OYS for `account`.
+    /// @notice Stakes OYS for `account`. A new position starts with at least MIN_REQUEST (10 OYS); an existing one takes
+    /// any amount. So the once-per-position exception for less than 10 OYS (requestExit) costs 10 OYS of capital per
+    /// position and cannot fill the queue with dust from fresh addresses (audit SC5, 23 December 2026).
     function stakeFor(address account) public payable nonReentrant returns (uint256 id) {
         if (paused) revert EnforcedPause();
         if (listingAt == 0) revert NotOpen();
         if (account == address(0)) revert ZeroAddress();
         if (msg.value == 0) revert ZeroAmount();
+        _checkNewOpen(account, msg.value);
         _accrue();
         _booked += msg.value;
         id = _addOpen(account, msg.value);
@@ -360,7 +363,10 @@ contract OysBioRelease is ReentrancyGuard {
     /// @notice Buys waiting tokens from their owners, in the order given, up to `amount` OYS. Requests that are gone, not for
     /// sale or dearer than `maxAsk` (dollars with 6 decimals for one OYS) are passed over; less than `minBought` OYS in all is
     /// refused. The tokens stay staked, in the buyer's name. A request whose owner cannot be paid (an address the dollar
-    /// refuses) is not offered any more, and the purchase goes on with the next one.
+    /// refuses) is not offered any more, and the purchase goes on with the next one. A request of another allocation or of
+    /// a holder is passed over as well while a sale buyer waits at $1.20 or less (sale buyers sell first), so one such
+    /// request in the list never undoes the purchases before it (audit SC6). A buyer without a position yet must buy at
+    /// least MIN_REQUEST (SC5).
     function buyFromQueue(uint256[] calldata requests, uint256 amount, uint256 maxAsk, uint256 minBought) external nonReentrant returns (uint256 bought, uint256 usdPaid) {
         if (paused) revert EnforcedPause();
         _accrue();
@@ -370,6 +376,7 @@ contract OysBioRelease is ReentrancyGuard {
             usdPaid += cost;
         }
         if (bought < minBought) revert BoughtTooLittle(bought, minBought);
+        if (bought != 0) _checkNewOpen(msg.sender, bought);
         if (bought != 0) emit Staked(_addOpen(msg.sender, bought), msg.sender, bought);
     }
 
@@ -378,7 +385,7 @@ contract OysBioRelease is ReentrancyGuard {
         Position storage p = _positions[r.position];
         take = Math.min(r.amount, most);
         if (take == 0 || r.ask == 0 || r.ask > maxAsk) return (0, 0);
-        if (p.kind != Kind.Sale && waitingFirst != 0) revert BuyersFirst();
+        if (p.kind != Kind.Sale && waitingFirst != 0) return (0, 0); // sale buyers sell first: passed over (SC6)
         cost = Math.mulDiv(take, r.ask, ONE, Math.Rounding.Ceil);
         // through this contract, so that a failure is the owner's and not the buyer's
         usd.safeTransferFrom(msg.sender, address(this), cost);
@@ -391,7 +398,9 @@ contract OysBioRelease is ReentrancyGuard {
         emit QueueBought(request, p.owner, msg.sender, take, cost);
     }
 
-    /// @notice For owners whose contract refused the transfer: sends what is owed to `to`.
+    /// @notice For owners whose contract refused the transfer: sends what is owed to `to`. This is the claim-to path of
+    /// the contract (audit SC9): an owner (a Safe, say) that cannot or will not take plain OYS still gets its released
+    /// tokens out to another address, and an allocation can also be paid on staked with payStaked.
     function withdrawOwed(address payable to) external nonReentrant {
         uint256 amount = owed[msg.sender];
         if (amount == 0) revert ZeroAmount();
@@ -483,6 +492,12 @@ contract OysBioRelease is ReentrancyGuard {
     /// @dev Whether a request of this position at this price comes before everybody else's when tokens are bought.
     function _first(Position storage p, uint256 ask) internal view returns (bool) {
         return p.kind == Kind.Sale && ask != 0 && ask <= FIRST_ASK;
+    }
+
+    /// @dev A new open position starts with at least MIN_REQUEST. payStaked is not checked: only the owner of an allocation
+    /// calls it, and mining or validator rewards paid staked may be small.
+    function _checkNewOpen(address account, uint256 amount) internal view {
+        if (_openPosition[account] == 0 && amount < MIN_REQUEST) revert StakeTooSmall(amount, MIN_REQUEST);
     }
 
     function _checkAsk(uint256 ask) internal pure {

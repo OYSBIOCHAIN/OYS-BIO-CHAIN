@@ -91,7 +91,7 @@ contract OysBioSwapBridge is ReentrancyGuard {
     /// @param minBridged the least amount of the bridged token accepted (the caller's slippage limit)
     /// @param path the pools to swap through: token addresses from `tokenIn` (or the wrapped coin) to the bridged token
     /// @param destination the Hyperlane domain of the destination chain (the route must have a router enrolled there)
-    /// @param recipient the receiving address on the destination chain, as 32 bytes
+    /// @param recipient the receiving address on the destination chain, as 32 bytes: an EVM address, upper 12 bytes zero
     /// @param deadline the router deadline (unix seconds)
     /// @return messageId the bridge message
     /// @return bridged the amount of the bridged token sent through the bridge
@@ -108,6 +108,8 @@ contract OysBioSwapBridge is ReentrancyGuard {
     ) external payable nonReentrant returns (bytes32 messageId, uint256 bridged) {
         require(amountIn > 0 && minBridged > 0, "OysBioSwapBridge: zero amount");
         require(recipient != bytes32(0), "OysBioSwapBridge: no recipient");
+        // every destination of this route is an EVM chain: an address fills the low 20 bytes, the rest is zero (SC10)
+        require(uint256(recipient) >> 160 == 0, "OysBioSwapBridge: recipient is not an EVM address");
         uint256 fee;
         (bridged, fee) = _swapIn(tokenIn, amountIn, minBridged, path, deadline);
         messageId = _bridge(destination, recipient, bridged, fee);
@@ -172,7 +174,11 @@ contract OysBioSwapBridge is ReentrancyGuard {
         }
     }
 
-    /// @dev Accepts the native coin only so that a hook refund cannot make a transfer fail; it is passed on to the
-    /// caller of the next swapAndBridge.
-    receive() external payable {}
+    /// @dev Accepts the native coin only while a swapAndBridge is running, so that a hook refund cannot make a transfer
+    /// fail; _refund returns it to that caller. A plain transfer is refused, so a coin sent by mistake is never handed
+    /// to the next caller (OYS-276). Tokens sent here by mistake are not recoverable by anyone: there is no owner and
+    /// none is added on purpose (SC10; see docs/bridge-mainnet.md, "Coins sent by mistake").
+    receive() external payable {
+        require(_reentrancyGuardEntered(), "OysBioSwapBridge: no plain transfers");
+    }
 }

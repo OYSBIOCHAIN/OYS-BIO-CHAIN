@@ -21,10 +21,19 @@ import {ReentrancyGuard} from "oz54/utils/ReentrancyGuard.sol";
 /// timelock), which leaves time to see it coming. Leaving takes an unbonding period, longer than the
 /// timelock delay, so a slash for misconduct can still reach the stake.
 ///
+/// Seat cap per party (1.4.0, owner decision 23 Dec 2026): hybrid finality needs more than half of
+/// the n validators for a Safe round (at least three), and two such quorums share two members of an
+/// even set, so one party with two seats could cheat. No party may therefore hold more than one seat,
+/// counted over the staked validators plus `outsideSeats` (the Company's own validators, which are not
+/// staked here). The registrar declares which party runs a candidate (setParty); an operator with
+/// no declared party counts as a party of its own. The bootstrap party (OysBio) may exceed the cap
+/// only while no independent party holds a staked seat, so its share falls to one seat as partners join.
+///
 /// Clique cannot read this contract: activation and removal here follow the validator votes on the
 /// chain, which the registrar and the explorer check against the signer set.
 contract OysBioValidatorStaking is ReentrancyGuard {
-    string public constant VERSION = "1.3.0";
+    string public constant VERSION = "1.4.0";
+    uint256 public constant SLASH_WINDOW = 7 days; // ST-1
     uint256 public constant YEAR = 365 days;
     uint256 public constant MAX_APR_BPS = 5000;
     uint256 public constant MAX_VALIDATORS_LIMIT = 50;
@@ -34,7 +43,10 @@ contract OysBioValidatorStaking is ReentrancyGuard {
     /// that takes MAX_PENDING bonds, and the registrar can still reject any candidate at once.
     uint256 public constant MAX_PENDING = 50;
     uint256 public constant MAX_TERMS = 4;
+    /// @notice The most one slash call takes, in basis points of the validator's current stake (OYS-269).
+    uint256 public constant MAX_SLASH_BPS = 5000;
     uint256 public constant MAX_TERM = 10 * 365 days;
+    bytes32 public constant BOOTSTRAP_PARTY = keccak256("oysbio");
 
     enum Status {
         None,
@@ -84,6 +96,17 @@ contract OysBioValidatorStaking is ReentrancyGuard {
     uint256 public pendingCount;
     uint256 public totalLocked;
     uint256 public totalRewardsPaid;
+    // appended in 1.3.0 (storage stays additive)
+    mapping(address => uint256) private _operatorIndex; // index + 1 in _operators
+    // appended for ST-3 / ST-1 (storage stays additive)
+    mapping(address => uint256) private _minApr; // ST-3: the caller bound of register(.., minAprBps), checked again at activate
+    mapping(address => uint256) private _slashWindowStart; // ST-1: start of the 7-day slash window
+    mapping(address => uint256) private _slashWindowBase; // ST-1: stake at the start of that window
+    mapping(address => uint256) private _slashWindowTotal; // ST-1: slashed inside it
+    // appended in 1.4.0: seat cap per party
+    mapping(address => bytes32) private _party; // declared by the registrar while Pending; 0 = the operator itself
+    mapping(bytes32 => uint256) public partySeats; // Active and Jailed seats per party
+    uint256 public outsideSeats; // Clique seats of the bootstrap party that are not staked here
 
     event Registered(address indexed operator, address indexed signer, uint256 stake, uint256 term, string name);
     event Relocked(address indexed operator, uint256 term, uint256 lockUntil);
@@ -102,6 +125,8 @@ contract OysBioValidatorStaking is ReentrancyGuard {
     event Paused(address indexed by);
     event Unpaused(address indexed by);
     event RoleChanged(string role, address indexed previous, address indexed current);
+    event PartySet(address indexed operator, bytes32 indexed party);
+    event OutsideSeatsChanged(uint256 previous, uint256 current);
 
     error ZeroAddress();
     error BadConfig(string what);
@@ -124,6 +149,9 @@ contract OysBioValidatorStaking is ReentrancyGuard {
     error NothingToClaim();
     error BadTerm(uint256 term);
     error ShorterLock(uint256 lockUntil, uint256 current);
+    error AprBelowMinimum(uint256 apr, uint256 minApr);
+    error SlashTooLarge(uint256 amount, uint256 maxAmount);
+    error SeatCap(bytes32 party, uint256 seats, uint256 cap);
 
     constructor(
         address admin_,
@@ -215,12 +243,25 @@ contract OysBioValidatorStaking is ReentrancyGuard {
         return _termApr[_v[operator].term];
     }
 
+    /// @notice The party an operator counts for: the declared one, or the operator itself.
+    function partyOf(address operator) public view returns (bytes32) {
+        bytes32 p = _party[operator];
+        return p == bytes32(0) ? bytes32(uint256(uint160(operator))) : p;
+    }
+
+    /// @notice The seat cap per party for n validators: one seat for every n (hybrid finality: two
+    /// quorums of more than half share two members of an even set, so one party with two seats could cheat).
+    function seatCap(uint256 n) public pure returns (uint256) {
+        n; // the cap no longer depends on n; the parameter stays so the ABI does not change
+        return 1;
+    }
+
     function activeCount() public view returns (uint256) {
         return _active.length;
     }
 
     /// @notice Rewards owed now plus what all active validators earn per year at the current APR.
-    function obligations() external view returns (uint256 owedNow, uint256 perYear) {
+    function obligations() public view returns (uint256 owedNow, uint256 perYear) {
         for (uint256 i; i < _operators.length; ++i) {
             Validator storage v = _v[_operators[i]];
             owedNow += v.owed + _accrued(v);
@@ -243,6 +284,23 @@ contract OysBioValidatorStaking is ReentrancyGuard {
         m = (maxValidators * rewardCap * m) / 10_000;
     }
 
+    /// @dev A finished operator (stake returned, nothing owed) leaves the list so the views stay short
+    /// (OYS-127). Its record stays; registering again adds it back.
+    function _dropIfDone(address operator, Validator storage v) private {
+        if (v.status != Status.Withdrawn || v.owed != 0) return;
+        uint256 idx = _operatorIndex[operator];
+        if (idx == 0) return;
+        uint256 last = _operators.length;
+        if (idx != last) {
+            address moved = _operators[last - 1];
+            _operators[idx - 1] = moved;
+            _operatorIndex[moved] = idx;
+        }
+        _operators.pop();
+        delete _operatorIndex[operator];
+        _known[operator] = false;
+    }
+
     function _settle(Validator storage v) private {
         if (v.status == Status.Active) v.owed += _accrued(v);
         v.lastAccrual = uint64(block.timestamp);
@@ -253,6 +311,19 @@ contract OysBioValidatorStaking is ReentrancyGuard {
     /// @notice Register as a validator candidate with `signer` as the Clique signing key and lock term
     /// `term`, bonding at least `minStake` OYS. The PT checks the operator before the validators vote.
     function register(address signer, string calldata name, uint256 term) external payable nonReentrant {
+        _minApr[msg.sender] = 0; // ST-3: an older bound of a former registration does not stay
+        _register(signer, name, term);
+    }
+
+    /// @notice Same as register, but reverts if the term's rate at execution is below `minAprBps`
+    /// (caller bound, OYS-857): the rate cannot be lowered between signing and execution.
+    function register(address signer, string calldata name, uint256 term, uint256 minAprBps) external payable nonReentrant {
+        if (term < _termApr.length && _termApr[term] < minAprBps) revert AprBelowMinimum(_termApr[term], minAprBps);
+        _minApr[msg.sender] = minAprBps; // ST-3: rewards start at activate, so the bound is checked there too
+        _register(signer, name, term);
+    }
+
+    function _register(address signer, string calldata name, uint256 term) private {
         if (term >= _termDuration.length) revert BadTerm(term);
         if (paused) revert EnforcedPause();
         if (signer == address(0)) revert ZeroAddress();
@@ -261,12 +332,14 @@ contract OysBioValidatorStaking is ReentrancyGuard {
         if (len == 0 || len > MAX_NAME_BYTES) revert BadName();
         Validator storage v = _v[msg.sender];
         if (v.status != Status.None && v.status != Status.Withdrawn) revert AlreadyRegistered(msg.sender);
+        delete _party[msg.sender]; // a new registration declares its party again
         address holder = operatorOfSigner[signer];
         if (holder != address(0)) revert SignerTaken(signer, holder);
         if (pendingCount >= MAX_PENDING) revert QueueFull();
         if (!_known[msg.sender]) {
             _known[msg.sender] = true;
             _operators.push(msg.sender);
+            _operatorIndex[msg.sender] = _operators.length;
         }
         uint256 claimed = v.claimed;
         uint256 slashed = v.slashed;
@@ -336,6 +409,7 @@ contract OysBioValidatorStaking is ReentrancyGuard {
         v.status = Status.Withdrawn;
         totalLocked -= amount;
         if (operatorOfSigner[v.signer] == msg.sender) delete operatorOfSigner[v.signer];
+        _dropIfDone(msg.sender, v);
         emit Withdrawn(msg.sender, amount);
         _send(msg.sender, amount);
     }
@@ -352,6 +426,7 @@ contract OysBioValidatorStaking is ReentrancyGuard {
         v.owed = owed - paid;
         v.claimed += paid;
         totalRewardsPaid += paid;
+        _dropIfDone(msg.sender, v);
         emit RewardsClaimed(msg.sender, paid, owed - paid);
         _send(msg.sender, paid);
     }
@@ -364,6 +439,9 @@ contract OysBioValidatorStaking is ReentrancyGuard {
         if (v.status != Status.Pending) revert WrongStatus(operator, v.status);
         if (_active.length >= maxValidators) revert NoSlot(maxValidators);
         if (v.stake < minStake) revert StakeTooLow(v.stake, minStake);
+        // ST-3: the rate may have been lowered between register and activate
+        if (_termApr[v.term] < _minApr[operator]) revert AprBelowMinimum(_termApr[v.term], _minApr[operator]);
+        _takeSeat(partyOf(operator));
         v.status = Status.Active;
         v.activeSince = uint64(block.timestamp);
         v.lastAccrual = uint64(block.timestamp);
@@ -374,11 +452,37 @@ contract OysBioValidatorStaking is ReentrancyGuard {
         emit Activated(operator, v.signer);
     }
 
+    /// @dev Seat cap: after this activation no party holds more than one of the n seats
+    /// (staked validators + outsideSeats). The bootstrap party, which also holds the outside seats,
+    /// may only exceed it while every staked seat is its own.
+    function _takeSeat(bytes32 p) private {
+        uint256 n = outsideSeats + _active.length + 1;
+        uint256 cap = seatCap(n);
+        uint256 seats = partySeats[p] + 1;
+        if (p == BOOTSTRAP_PARTY) {
+            bool independents = _active.length > partySeats[p];
+            if (outsideSeats + seats > cap && independents) revert SeatCap(p, outsideSeats + seats, cap);
+        } else if (seats > cap) {
+            revert SeatCap(p, seats, cap);
+        }
+        partySeats[p] = seats;
+    }
+
+    /// @notice Declare the party that runs a candidate (before activate). Operators of one party share a seat count.
+    function setParty(address operator, bytes32 party) external onlyRegistrar {
+        Validator storage v = _v[operator];
+        if (v.status != Status.Pending) revert WrongStatus(operator, v.status);
+        _party[operator] = party;
+        emit PartySet(operator, party);
+    }
+
     function reject(address operator, string calldata reason) external onlyRegistrar {
         Validator storage v = _v[operator];
         if (v.status != Status.Pending) revert WrongStatus(operator, v.status);
         v.status = Status.Rejected;
         v.unlockAt = uint64(block.timestamp);
+        // free the signer key at once: a stranger's squat only lasts until the registrar rejects (OYS-126)
+        if (operatorOfSigner[v.signer] == operator) delete operatorOfSigner[v.signer];
         pendingCount -= 1;
         emit Rejected(operator, reason);
     }
@@ -414,6 +518,8 @@ contract OysBioValidatorStaking is ReentrancyGuard {
         if (v.status == Status.Pending) {
             pendingCount -= 1;
             v.unlockAt = uint64(block.timestamp);
+            // ST-4: free the signer key like reject() does
+            if (operatorOfSigner[v.signer] == operator) delete operatorOfSigner[v.signer];
         } else {
             uint256 idx = _activeIndex[operator];
             uint256 last = _active.length;
@@ -424,6 +530,7 @@ contract OysBioValidatorStaking is ReentrancyGuard {
             }
             _active.pop();
             delete _activeIndex[operator];
+            partySeats[partyOf(operator)] -= 1;
             v.unlockAt = uint64(block.timestamp + unbondingPeriod);
         }
         v.status = Status.Exiting;
@@ -437,6 +544,17 @@ contract OysBioValidatorStaking is ReentrancyGuard {
         Validator storage v = _v[operator];
         if (v.status == Status.None || v.status == Status.Withdrawn) revert WrongStatus(operator, v.status);
         if (amount > v.stake) revert AmountTooHigh(amount, v.stake);
+        uint256 maxSlash = (v.stake * MAX_SLASH_BPS) / 10_000;
+        if (amount > maxSlash) revert SlashTooLarge(amount, maxSlash);
+        // ST-1: all slashes inside one 7-day window together stay below MAX_SLASH_BPS of the stake at its start
+        if (_slashWindowStart[operator] == 0 || block.timestamp >= _slashWindowStart[operator] + SLASH_WINDOW) {
+            _slashWindowStart[operator] = block.timestamp;
+            _slashWindowBase[operator] = v.stake;
+            _slashWindowTotal[operator] = 0;
+        }
+        uint256 windowMax = (_slashWindowBase[operator] * MAX_SLASH_BPS) / 10_000;
+        if (_slashWindowTotal[operator] + amount > windowMax) revert SlashTooLarge(_slashWindowTotal[operator] + amount, windowMax);
+        _slashWindowTotal[operator] += amount;
         _settle(v);
         v.stake -= amount;
         v.slashed += amount;
@@ -462,7 +580,12 @@ contract OysBioValidatorStaking is ReentrancyGuard {
     function withdrawRewardPool(address to, uint256 amount) external onlyAdmin nonReentrant {
         if (to == address(0)) revert ZeroAddress();
         uint256 pool = rewardPool();
-        if (amount > pool) revert AmountTooHigh(amount, pool);
+        // keep what validators already earned (OYS-269)
+        // ST-2: and 30 days of what the active validators keep earning
+        (uint256 owedNow, uint256 perYear) = obligations();
+        uint256 reserved = owedNow + (perYear * 30 days) / YEAR;
+        uint256 free = pool > reserved ? pool - reserved : 0;
+        if (amount > free) revert AmountTooHigh(amount, free);
         emit RewardPoolWithdrawn(to, amount);
         _send(to, amount);
     }
@@ -476,6 +599,13 @@ contract OysBioValidatorStaking is ReentrancyGuard {
     function unpause() external onlyAdmin {
         paused = false;
         emit Unpaused(msg.sender);
+    }
+
+    /// @notice The number of Clique seats of the bootstrap party that are not staked here (timelock).
+    function setOutsideSeats(uint256 seats) external onlyAdmin {
+        if (seats > MAX_VALIDATORS_LIMIT) revert BadConfig("outsideSeats");
+        emit OutsideSeatsChanged(outsideSeats, seats);
+        outsideSeats = seats;
     }
 
     function setRegistrar(address a) external onlyAdmin {

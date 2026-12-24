@@ -15,7 +15,7 @@ import {ReentrancyGuard} from "oz54/utils/ReentrancyGuard.sol";
 /// The guardian can pause new stakes; unstaking and claiming always work. The admin (the 48-hour
 /// timelock) can end the rewards with at least 30 days of notice, and never before the end of any lock.
 contract OysBioHolderStaking is ReentrancyGuard {
-    string public constant VERSION = "1.1.0";
+    string public constant VERSION = "1.2.1";
     uint256 public constant YEAR = 365 days;
     uint256 public constant MAX_APR_BPS = 3000;
     uint256 public constant MAX_LOCK = 5 * 365 days;
@@ -85,6 +85,7 @@ contract OysBioHolderStaking is ReentrancyGuard {
     error LockPastRewardsEnd(uint256 lockUntil, uint256 rewardsEnd);
     error NotEnoughPool(uint256 requested, uint256 available);
     error TransferFailed();
+    error AprBelowMinimum(uint256 apr, uint256 minApr);
 
     modifier onlyAdmin() {
         if (msg.sender != admin) revert NotAdmin(msg.sender);
@@ -99,6 +100,10 @@ contract OysBioHolderStaking is ReentrancyGuard {
         guardian = guardian_;
         minStake = minStake_;
         maxTotalStaked = maxTotalStaked_;
+        // the first admin, guardian and limits are logged like any later change, so indexers see them from the start (OYS-276)
+        emit RoleChanged("admin", address(0), admin_);
+        emit RoleChanged("guardian", address(0), guardian_);
+        emit LimitsChanged(minStake_, maxTotalStaked_);
         for (uint256 i; i < locks.length; ++i) _addPlan(locks[i], aprs[i]);
     }
 
@@ -110,6 +115,16 @@ contract OysBioHolderStaking is ReentrancyGuard {
     // ---- staking ----
 
     function stake(uint256 plan) external payable nonReentrant returns (uint256 id) {
+        return _stake(plan);
+    }
+
+    /// @notice Same as stake, but reverts if the plan's rate at execution is below `minAprBps` (caller bound, OYS-857).
+    function stake(uint256 plan, uint256 minAprBps) external payable nonReentrant returns (uint256 id) {
+        if (plan < _plans.length && _plans[plan].aprBps < minAprBps) revert AprBelowMinimum(_plans[plan].aprBps, minAprBps);
+        return _stake(plan);
+    }
+
+    function _stake(uint256 plan) private returns (uint256 id) {
         if (paused) revert EnforcedPause();
         if (plan >= _plans.length || !_plans[plan].open) revert PlanClosed(plan);
         if (msg.value < minStake) revert StakeTooLow(msg.value, minStake);

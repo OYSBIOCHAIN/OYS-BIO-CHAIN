@@ -220,7 +220,7 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
   is not offered in every country.
 - Private from the public, the explorer and the validators. Not anonymous: an offline disclosure key can open a single
   transfer when the law requires it.
-- Reviewed internally (revision 11.4), not independently audited. How it works, what can go wrong and what it does not
+- Reviewed internally (revision 11.4), not externally audited. How it works, what can go wrong and what it does not
   protect from: [docs.oys.bio/private-transactions](https://docs.oys.bio/private-transactions).
 
 ## OysBio Chat
@@ -275,7 +275,7 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 - On the Mainnet every admin and fee role is the 48-hour Treasury timelock; the deployer keeps no role. Addresses
   are in `chain/<network>/contracts.json` (`swap`, `market`) and on [oys.bio/contracts](https://oys.bio/contracts).
 - Internal security review revision 8.0: 17 problems found and fixed before the Mainnet deployment. Not an
-  independent audit.
+  external audit.
 
 ## Bridge
 
@@ -289,9 +289,9 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
   OysBio DeFi token, and every pool path is priced. Going out, `OysBioSwapBridge` (`contracts/src/OysBioSwapBridge.sol`)
   swaps into sepETH and bridges it in one transaction; it has no owner, no upgrade path and no fee, and keeps nothing
   between transfers. Coming in, the sepETH is swapped once it has arrived.
-- The Mainnet bridge is not open: it needs validators run by independent operators, an independent audit and a legal
+- The Mainnet bridge is not open: it needs validators run by independent operators, an external audit and a legal
   review first.
-- Internal security review revision 8.3: 173 findings in total, none critical. Not an independent audit.
+- Internal security review revision 8.3: 173 findings in total, none critical. Not an external audit.
 
 ### Private payments and OysBio Intents (Testnet) — 2026-11-29
 
@@ -306,7 +306,7 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
   privacy pool, sent, swapped into another token or bridged to Sepolia through the relayer, and topped up with any
   listed token or with ETH from Sepolia. The page recomputes every deposit address from its quote before it sends
   anything. The solver is run by OysBio from its own inventory.
-- Testnet only, with test funds. Internal security review revision 8.6; not an independent audit.
+- Testnet only, with test funds. Internal security review revision 8.6; not an external audit.
 
 ### Solver hardening and second audit pass — 2026-11-30
 
@@ -398,7 +398,7 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
   not be one of its owners: checked when the vault is named and after every approved transaction.
 - If the vault is lost, the owners sign a removal announcement (EIP-712, checked by the Safe, no Safe nonce used);
   after the delay fixed at deployment the Safe may remove the guard. The vault can stop an announcement at any time.
-- Three independent reads found 1 critical, 1 high, 2 medium and 6 low issues, among them a gas refund the owners'
+- Three internal reads found 1 critical, 1 high, 2 medium and 6 low issues, among them a gas refund the owners'
   keys alone could take from the Safe; each was shown by a test and fixed before deployment.
 - Deployed on the Testnet at `0x32ce168ed28702bf45f5335fa951d6f508d6a66b` (block 494,821, removal delay 1 day),
   source verified (exact match). Trial: a Safe's transfer was refused without the vault, ran after its approval, and
@@ -407,7 +407,7 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ### OysBioQuantumVault 0.1.1 — 2026-12-09
 
-- Fix from an independent read: `execute` no longer copies the called contract's return data, so a contract that
+- Fix from an internal read: `execute` no longer copies the called contract's return data, so a contract that
   returns or reverts with a very large buffer cannot make a signed call revert for good (which would have left the
   vault on a key whose signature is public). `execute` now returns `success` only. Foundry test with a 400 kB
   return-data bomb added.
@@ -421,13 +421,13 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
   switches to it before making the call, also when the call fails. No owner, no upgrade, no delegatecall.
 - Deployed on the Testnet at `0xd284910271129321944c171049121b3caedaba2f` (block 480,855), source verified (exact
   match); two signed transfers made with keys 0 and 1 (about 205,000 to 225,000 gas each).
-- Testnet only: the contract has had an internal review and tests, not an independent audit. No Mainnet change.
+- Testnet only: the contract has had an internal review and tests, not an external audit. No Mainnet change.
 
 ## OysBio Wallet
 
 ### 0.7.4 — 2026-12-09
 
-- Quantum vault fixes from an independent read: the journal keeps the highest key ever used, so a key never signs
+- Quantum vault fixes from an internal read: the journal keeps the highest key ever used, so a key never signs
   twice even if its record is pruned or an RPC reports an older state; journal writes run one at a time; before a
   key's first signature the wallet looks for a signature of that key already made public from another browser or
   device and offers to send that one instead; the testnet's genesis block is part of the vault keys; a transfer is

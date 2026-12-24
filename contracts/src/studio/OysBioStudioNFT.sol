@@ -39,6 +39,8 @@ contract OysBioStudioNFT is ERC721, ERC721Burnable, ERC2981, Ownable, IERC4906 {
     /// @dev ERC-7572: the collection metadata changed.
     event ContractURIUpdated();
     event MetadataFrozen();
+    /// @notice the base URI was set or changed; logged even before the first token, when ERC-4906 has no range (OYS-276)
+    event BaseURIChanged(string baseURI);
 
     error RoyaltyTooHigh(uint96 bps);
     error SoldOut(uint256 maxSupply);
@@ -92,6 +94,7 @@ contract OysBioStudioNFT is ERC721, ERC721Burnable, ERC2981, Ownable, IERC4906 {
     function setBaseURI(string calldata baseURI_) external onlyOwner {
         if (metadataFrozen) revert MetadataIsFrozen();
         _base = baseURI_;
+        emit BaseURIChanged(baseURI_);
         if (totalMinted > 0) emit BatchMetadataUpdate(1, totalMinted);
     }
 
