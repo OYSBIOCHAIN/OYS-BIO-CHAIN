@@ -120,19 +120,19 @@
       }
     },
     "OysBioMining": {
-      "address": "0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
+      "address": "0x4b1a41495784cad420cdb46ba377f140b7621c22",
       "version": "1.2.0",
-      "deployTx": "0xd52f30c1c2d7b6899f20d850e2657f6aa7394fa9761296fcce721102818fffab",
-      "block": 8102,
+      "deployTx": "0xaf6aa4eafe64af6051a1daa2bf456995e9e00ddbd024a432749ba694782af635",
+      "block": 849645,
       "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
-      "deployedAt": "2026-11-26T14:01:17.394Z",
-      "runtimeCodeKeccak": "0xac140d3e5291842cb50c6151792fefb5489608f3e1c79d61c75ccf89ea05c3da",
+      "deployedAt": "2026-12-25T19:20:32.601Z",
+      "runtimeCodeKeccak": "0x869c8f877be90e14732b9e4489f870a1c930764c29f7889fa66eacda9d79c3af",
       "source": "contracts/src/OysBioMining.sol",
       "verified": true,
-      "approval": "Approved by OysBio, 26 November 2026: free mining earns only 0.1-2 OYS a day; for more, use a booster; it runs until the pool is empty (mining 1.2.0, mutation tests 30/30, dress rehearsal 7/7)",
-      "verifiedAt": "2026-11-26T14:01:32.077Z",
+      "approval": "Approved by OysBio, 26 December 2026: mining redeployed with a round cap of 125, before the pool is funded",
+      "verifiedAt": "2026-12-25T19:20:40.598Z",
       "verification": {
-        "explorer": "http://127.0.0.1:4000/address/0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
+        "explorer": "https://explorer.oys.bio/address/0x4b1a41495784cad420cdb46ba377f140b7621c22",
         "match": "exact"
       }
     },
@@ -413,7 +413,7 @@
           "verifiedAt": "2026-12-23T14:29:54.283Z",
           "verification": {
             "explorer": "https://explorer.oys.bio/address/0xc9f19f884d2c8f37139d2165dff888e6a164c026",
-            "match": "exact"
+            "match": "partial"
           },
           "retiredAt": "2026-12-23T19:03:37.000Z",
           "replacedBy": "0xa459cb73a9b8d8d8201b989647585eea740c9245"
@@ -422,7 +422,7 @@
       "verifiedAt": "2026-12-23T19:04:58.254Z",
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0xa459cb73a9b8d8d8201b989647585eea740c9245",
-        "match": "exact"
+        "match": "partial"
       }
     },
     "OysBioMultiSenderV3": {
@@ -1641,19 +1641,19 @@
       }
     ]
   },
-  "updated": "2026-12-25T11:42:56.682Z",
+  "updated": "2026-12-25T19:20:40.600Z",
   "mining": {
-    "address": "0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
-    "deployBlock": 8102,
+    "address": "0x4b1a41495784cad420cdb46ba377f140b7621c22",
+    "deployBlock": 849645,
     "admin": "0x565Ee969aBCcF5C1a08c662D84aBcE8cB3ea1316",
     "guardian": "0x1E24329526E48d0D580D5C477D4de40bA5b29Ac3",
-    "startBlock": "6240878",
+    "startBlock": "6240835",
     "startEstimate": "2027-07-01T00:00:00.000Z",
     "config": {
-      "startBlock": "6240878",
+      "startBlock": "6240835",
       "epochBlocks": "100",
       "targetPerEpoch": "125",
-      "maxPerEpoch": "250",
+      "maxPerEpoch": "125",
       "initialTarget": "144740111546645244279463731260859884816587480832050705049321980009891412",
       "maxTarget": "1766847064778384329583297500742918515827483896875618958121606201292619776",
       "baseReward": "100000000000000000",
@@ -1744,6 +1744,12 @@
       "version": "1.1.0",
       "replacedAt": "2026-11-26T14:01:11.272Z",
       "why": "free daily cap (decided 26 November 2026); the old contract was never funded and never started"
+    },
+    {
+      "address": "0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
+      "version": "1.2.0",
+      "replacedAt": "2026-12-25T19:20:25.070Z",
+      "why": "AF-2: a round paid up to 250 solutions (7,200 OYS a day), the new one at most 125 (3,600 a day); the old contract was never funded and never started"
     }
   ],
   "swap": {
@@ -2115,9 +2121,16 @@
         "handoverTx": "0xc1c3da3e861acaa9a535b3a55fcd7c7742659cefe96ea2b9036cf5c531047f60",
         "handoverBlock": 467402,
         "verified": "exact_match",
-        "beneficiary": "0x20577897632DE626241F02151f685e9ff420F5Ee",
-        "beneficiaryTx": "0x7f2e8eb890c5e04b1bdded9d7c9f8bc52333894adac0c1dec5497b96f9c8926b",
-        "beneficiaryBlock": 467390
+        "beneficiary": "0x842f1B0B10b44E374d8A80dd9faC17542908794C",
+        "beneficiaryName": "OysBioFeeVault",
+        "beneficiaryTx": "0x279a7c38e8e36d4765af3546c42af586de7d6b5e9e11d8e7fb223d7a57d156ae",
+        "beneficiaryBlock": 784457,
+        "beneficiaryOperation": "0xe37b60e958b3b9812f21ccc52eb7293bde123500a66edd34c447c4d2bf0e7a06",
+        "beneficiaryPrevious": {
+          "address": "0x20577897632DE626241F02151f685e9ff420F5Ee",
+          "tx": "0x7f2e8eb890c5e04b1bdded9d7c9f8bc52333894adac0c1dec5497b96f9c8926b",
+          "block": 467390
+        }
       },
       "MerkleTreeHook": {
         "address": "0xE225792B903438C34478229c1099cE593A7250DC",
@@ -2142,6 +2155,20 @@
         "handoverTx": "0x41098a0f97665f9c61caf86bf5cf1407d7beba2f47361818ae44def58a85583c",
         "handoverBlock": 467411,
         "verified": "exact_match"
+      },
+      "CommitmentReadIsm": {
+        "address": "0x5c149A4404De8f62ACaDB7eD204ecB0fd72598F1",
+        "name": "CCIP-read ISM of the InterchainAccountRouter (CCIP_READ_ISM, module type 7)",
+        "owner": "0x20577897632DE626241F02151f685e9ff420F5Ee",
+        "ownerName": "Treasury timelock (48 hours)",
+        "ownerNote": "Left out of the OYS-292 handover of 12 December 2026 (audit Z-1, 25 December 2026); moved from the Hyperlane deployer key 0xC27778155C0F0bfC075ab5Fd3022D8f5CC3c53FF to the Treasury timelock on 26 December 2026. Its owner can only change the gateway URLs (setUrls).",
+        "handoverTx": "0x40ee55f2469a75efd04abaf0fbdc9287311a397a5141b18c5a38082b659160d9",
+        "handoverBlock": 846952,
+        "urls": [
+          "https://commitment-read-ism.hyperlane.xyz"
+        ],
+        "ownershipBlock": 117445,
+        "codeSize": 4739
       }
     },
     "defaultIsmNote": "Message-ID multisig module (type 5), 2 of 2 validators 0x7C2036F5F24Ed64Aff143D1800F394C087A89aB3 and 0x7c8Cc7b6A4620240DE3B3d137D7bfFE57f7d4051; a fixed clone with no owner"

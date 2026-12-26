@@ -8,12 +8,12 @@ import {Strings} from "oz54/utils/Strings.sol";
 
 /// @title OysBio Names
 /// @notice Names for addresses on OysBio Chain: a wallet can be found by a name its holder remembers (for example
-///         "arnod07") instead of its 0x address. A wallet works the same without a name.
+///         "arnold07") instead of its 0x address. A wallet works the same without a name.
 ///
 ///         A name is 5 to 10 characters of a-z and 0-9 only (no hyphen or other sign since 1.3.0), and it may
 ///         not start with "0x". A name is refused when its look-alike form ("skeleton") is already held: the skeleton maps
 ///         0->o, 1->l, i->l, 5->s, 8->b, w->vv, then maps the pairs rn->m, vv->w, cl->d (left to right),
-///         so "arn0d07" cannot be registered while "arnod07" is held. A name whose skeleton starts with a reserved word
+///         so "arn0ld07" cannot be registered while "arnold07" is held. A name whose skeleton starts with a reserved word
 ///         (admin, wallet, faucet, bridge, support, official, treasury, explorer, validator; see _reserved) or contains the
 ///         brand "oysbio" can never be registered.
 ///
