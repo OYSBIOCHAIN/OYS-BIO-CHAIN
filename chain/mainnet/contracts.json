@@ -564,7 +564,7 @@
       "runtimeCodeKeccak": "0xd72965faf92796adb6d32c09f383ee671a0606651cee7891e1954c86c4b17d21",
       "source": "contracts/src/OysBioNFTMarketV3.sol",
       "verified": true,
-      "approval": "Approved by the owner on 27 December 2026: move the NFT market to version 3",
+      "approval": "Approved by OysBio on 27 December 2026: move the NFT market to version 3",
       "verifiedAt": "2026-12-27T15:10:08.453Z",
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0x187716bb743fbf184d88efe7f635ed627b45f24e",
@@ -1813,7 +1813,7 @@
     "maxFeeBps": 500,
     "maxRoyaltyBps": 1000,
     "note": "Mainnet. Admin: the Treasury timelock (48 hours); fees go to the fee vault; the guardian Safe can pause at once. Fixed-price ERC-721 sales for the native coin; the NFT stays with the seller until sold and must reach the buyer for the sale to complete. Fee 2%, creator royalty (ERC-2981) honoured up to 10%; a later rise of either does not reach a listing already made.",
-    "approval": "Approved by the owner on 27 December 2026: move the NFT market to version 3"
+    "approval": "Approved by OysBio on 27 December 2026: move the NFT market to version 3"
   },
   "xchain": {
     "name": "OysBio private bridge (between chains)",
