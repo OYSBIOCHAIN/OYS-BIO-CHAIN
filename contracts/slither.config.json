@@ -1,0 +1,10 @@
+{
+  "solc": "slither/cache/solc-0.8.38",
+  "solc_args": "--optimize --optimize-runs 200 --evm-version paris",
+  "solc_remaps": [
+    "@openzeppelin/contracts/=slither/cache/openzeppelin-5.6.1/",
+    "oz54/=slither/cache/openzeppelin-5.4.0/"
+  ],
+  "filter_paths": "slither/cache/openzeppelin-",
+  "disable_color": true
+}

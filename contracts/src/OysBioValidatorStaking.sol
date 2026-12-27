@@ -251,8 +251,8 @@ contract OysBioValidatorStaking is ReentrancyGuard {
 
     /// @notice The seat cap per party for n validators: one seat for every n (hybrid finality: two
     /// quorums of more than half share two members of an even set, so one party with two seats could cheat).
-    function seatCap(uint256 n) public pure returns (uint256) {
-        n; // the cap no longer depends on n; the parameter stays so the ABI does not change
+    /// @dev The cap does not depend on n; the parameter stays, without a name, so the function selector does not change.
+    function seatCap(uint256) public pure returns (uint256) {
         return 1;
     }
 
@@ -262,7 +262,8 @@ contract OysBioValidatorStaking is ReentrancyGuard {
 
     /// @notice Rewards owed now plus what all active validators earn per year at the current APR.
     function obligations() public view returns (uint256 owedNow, uint256 perYear) {
-        for (uint256 i; i < _operators.length; ++i) {
+        uint256 n = _operators.length;
+        for (uint256 i; i < n; ++i) {
             Validator storage v = _v[_operators[i]];
             owedNow += v.owed + _accrued(v);
             if (v.status == Status.Active) perYear += (_rewarded(v.stake) * _termApr[v.term]) / 10_000;
@@ -280,7 +281,8 @@ contract OysBioValidatorStaking is ReentrancyGuard {
 
     /// @notice The most the pool pays in a year if every slot is filled at the cap and the highest rate.
     function maxYearlyRewards() external view returns (uint256 m) {
-        for (uint256 i; i < _termApr.length; ++i) if (_termApr[i] > m) m = _termApr[i];
+        uint256 n = _termApr.length;
+        for (uint256 i; i < n; ++i) if (_termApr[i] > m) m = _termApr[i];
         m = (maxValidators * rewardCap * m) / 10_000;
     }
 
@@ -571,7 +573,8 @@ contract OysBioValidatorStaking is ReentrancyGuard {
     function setTermApr(uint256 term, uint256 bps) external onlyAdmin {
         if (term >= _termDuration.length) revert BadTerm(term);
         if (bps > MAX_APR_BPS) revert AprTooHigh(bps);
-        for (uint256 i; i < _active.length; ++i) _settle(_v[_active[i]]);
+        uint256 n = _active.length;
+        for (uint256 i; i < n; ++i) _settle(_v[_active[i]]);
         emit TermAprChanged(term, _termApr[term], bps);
         _termApr[term] = bps;
     }

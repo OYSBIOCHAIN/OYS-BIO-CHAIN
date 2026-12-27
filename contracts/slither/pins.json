@@ -1,0 +1,21 @@
+{
+  "slither": "0.11.6",
+  "detectors": 101,
+  "downloads": [
+    {
+      "to": "solc-0.8.38",
+      "url": "https://binaries.soliditylang.org/linux-amd64/solc-linux-amd64-v0.8.38+commit.1835d247",
+      "sha256": "65c3180a336eabb6bdc4bbd49cc405aeb233976964ae6c11fba2a6c8be8f3243"
+    },
+    {
+      "to": "openzeppelin-5.6.1",
+      "url": "https://registry.npmjs.org/@openzeppelin/contracts/-/contracts-5.6.1.tgz",
+      "sha256": "bd202ef9a2fd09f6005edc18437b4d3090841d0f676c01c814ee9608581d2e63"
+    },
+    {
+      "to": "openzeppelin-5.4.0",
+      "url": "https://registry.npmjs.org/@openzeppelin/contracts/-/contracts-5.4.0.tgz",
+      "sha256": "4e4d51f18935b32f0c877bf666ac37f5e5a98e75f03e7a77eb7569f84701f680"
+    }
+  ]
+}

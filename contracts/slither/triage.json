@@ -1,0 +1,3819 @@
+{
+  "about": "Every result of Slither for the contracts of this repository, with the reason why it is not a problem. Read by run.py; see ../SLITHER.md.",
+  "slither": "0.11.6",
+  "verdicts": {
+    "no-harm": "The pattern is there, but what the detector warns of cannot happen here; the reason says why.",
+    "intended": "The code does what is reported, on purpose; the reason says what limits it.",
+    "style": "Readability or gas only, no effect on what the contract does."
+  },
+  "results": [
+    {
+      "check": "missing-zero-check",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioBoosterShop.sol",
+      "contract": "OysBioBoosterShop",
+      "function": "setOperator(address)",
+      "code": [
+        "address newOperator",
+        "operator = newOperator"
+      ],
+      "functionHash": "bb62164cae59e6d9",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "address(0) as operator means that nobody can grant boosters outside a purchase; the comment of setOperator says so."
+    },
+    {
+      "check": "missing-zero-check",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioBoosterShop.sol",
+      "contract": "OysBioBoosterShop",
+      "function": "constructor(IOysBioMiningBoost,IERC20,address,address,address)",
+      "code": [
+        "address operator_",
+        "operator = operator_"
+      ],
+      "functionHash": "0fb1fb8f622de4bc",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "address(0) as operator means that nobody can grant boosters outside a purchase; the comment of setOperator says so."
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioBoosterShop.sol",
+      "contract": "OysBioBoosterShop",
+      "function": "grant(uint256,address,bytes32)",
+      "code": [
+        "OysBioBoosterShop.grant(uint256,address,bytes32)",
+        "mining.setBoost(account, bps, until)",
+        "emit Granted(msg.sender, account, id, bps, until, paymentRef)"
+      ],
+      "functionHash": "94d75beb30bb6fe3",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "The call goes to the mining contract fixed at creation, which only stores the booster and calls nobody."
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioBridgeGuard.sol",
+      "contract": "OysBioBridgeGuard",
+      "function": "pause(IPausableModule,string)",
+      "code": [
+        "OysBioBridgeGuard.pause(IPausableModule,string)",
+        "module.pause()",
+        "emit RoutePaused(address(module), msg.sender, reason)"
+      ],
+      "functionHash": "c89a7b8cc281b43f",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "The guard keeps no state that the call could change: only the guardian or a named watcher can call it, and the event is all that follows."
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioBridgeGuard.sol",
+      "contract": "OysBioBridgeGuard",
+      "function": "unpause(IPausableModule)",
+      "code": [
+        "OysBioBridgeGuard.unpause(IPausableModule)",
+        "module.unpause()",
+        "emit RouteOpened(address(module))"
+      ],
+      "functionHash": "442938885025b8cf",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "The guard keeps no state that the call could change: only the guardian or a named watcher can call it, and the event is all that follows."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/OysBioChat.sol",
+      "contract": "OysBioChat",
+      "function": "_post(bytes32,bytes)",
+      "code": [
+        "OysBioChat._post(bytes32,bytes)",
+        "lastSealed = uint64(block.number)"
+      ],
+      "functionHash": "9d9da9dca4423fb0",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Each message of a batch points to the one before it, so the counter is written per message. A batch has at most 64."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/OysBioChat.sol",
+      "contract": "OysBioChat",
+      "function": "_post(bytes32,bytes)",
+      "code": [
+        "OysBioChat._post(bytes32,bytes)",
+        "++sealedCount"
+      ],
+      "functionHash": "9d9da9dca4423fb0",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Each message of a batch points to the one before it, so the counter is written per message. A batch has at most 64."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioChat.sol",
+      "contract": "OysBioChat",
+      "function": "send(address,bytes)",
+      "code": [
+        "OysBioChat.send(address,bytes)",
+        "(bool ok, ) = to.call{value: msg.value}(\"\")"
+      ],
+      "functionHash": "f641fb44f1276478",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "arbitrary-send-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioClaim.sol",
+      "contract": "OysBioClaim",
+      "function": "sweep()",
+      "code": [
+        "OysBioClaim.sweep()",
+        "(bool ok, ) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "671cce2189851807",
+      "contractHash": "38b7bb65fcd925bf",
+      "verdict": "no-harm",
+      "reason": "Anyone may call it, but the coins go only to sweepTo, which is written once at creation, and only after sweepAfter (at least 365 days after the last release date). The caller chooses neither the receiver nor the amount."
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioClaim.sol",
+      "contract": "OysBioClaim",
+      "function": "sweep()",
+      "code": [
+        "OysBioClaim.sweep()",
+        "(bool ok, ) = to.call{value: amount}(\"\")",
+        "emit Swept(to, amount)"
+      ],
+      "functionHash": "671cce2189851807",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Only the order of log entries could change: the amounts are booked before the coins leave, so a call back in pays nothing twice."
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioClaim.sol",
+      "contract": "OysBioClaim",
+      "function": "_claim(address,address,uint256,bytes32[])",
+      "code": [
+        "OysBioClaim._claim(address,address,uint256,bytes32[])",
+        "(bool ok, ) = to.call{value: sent}(\"\")",
+        "emit Claimed(account, sent, total)"
+      ],
+      "functionHash": "328ee87ec3df8996",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Only the order of log entries could change: the amounts are booked before the coins leave, so a call back in pays nothing twice."
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioClaim.sol",
+      "contract": "OysBioClaim",
+      "function": "claimTo(address,uint256,bytes32[])",
+      "code": [
+        "OysBioClaim.claimTo(address,uint256,bytes32[])",
+        "sent = _claim(msg.sender, to, amount, proof)",
+        "(bool ok, ) = to.call{value: sent}(\"\")",
+        "emit ClaimedTo(msg.sender, to, sent)"
+      ],
+      "functionHash": "0ae1f3ad4a76cf63",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Only the order of log entries could change: the amounts are booked before the coins leave, so a call back in pays nothing twice."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioClaim.sol",
+      "contract": "OysBioClaim",
+      "function": "releasesDue(uint256)",
+      "code": [
+        "OysBioClaim.releasesDue(uint256)",
+        "_releaseTimes[mid] <= time"
+      ],
+      "functionHash": "39dcca6dfa243a05",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The release dates are days and months apart. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioClaim.sol",
+      "contract": "OysBioClaim",
+      "function": "vestedOf(uint256,uint256)",
+      "code": [
+        "OysBioClaim.vestedOf(uint256,uint256)",
+        "time < startTime"
+      ],
+      "functionHash": "aba5e3ec556aa193",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The release dates are days and months apart. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioClaim.sol",
+      "contract": "OysBioClaim",
+      "function": "sweep()",
+      "code": [
+        "OysBioClaim.sweep()",
+        "block.timestamp < sweepAfter"
+      ],
+      "functionHash": "671cce2189851807",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The release dates are days and months apart. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioClaim.sol",
+      "contract": "OysBioClaim",
+      "function": "_claim(address,address,uint256,bytes32[])",
+      "code": [
+        "OysBioClaim._claim(address,address,uint256,bytes32[])",
+        "(bool ok, ) = to.call{value: sent}(\"\")"
+      ],
+      "functionHash": "328ee87ec3df8996",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioClaim.sol",
+      "contract": "OysBioClaim",
+      "function": "sweep()",
+      "code": [
+        "OysBioClaim.sweep()",
+        "(bool ok, ) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "671cce2189851807",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "immutable-states",
+      "impact": "Optimization",
+      "confidence": "High",
+      "file": "src/OysBioClaim.sol",
+      "contract": "OysBioClaim",
+      "function": "",
+      "code": [
+        "address public sweepTo"
+      ],
+      "functionHash": "",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Kept in storage on purpose: a genesis block can create these contracts by writing their storage, which is not possible with immutable values. No function changes them."
+    },
+    {
+      "check": "immutable-states",
+      "impact": "Optimization",
+      "confidence": "High",
+      "file": "src/OysBioClaim.sol",
+      "contract": "OysBioClaim",
+      "function": "",
+      "code": [
+        "uint256 public sweepAfter"
+      ],
+      "functionHash": "",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Kept in storage on purpose: a genesis block can create these contracts by writing their storage, which is not possible with immutable values. No function changes them."
+    },
+    {
+      "check": "immutable-states",
+      "impact": "Optimization",
+      "confidence": "High",
+      "file": "src/OysBioClaim.sol",
+      "contract": "OysBioClaim",
+      "function": "",
+      "code": [
+        "uint256 public startTime"
+      ],
+      "functionHash": "",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Kept in storage on purpose: a genesis block can create these contracts by writing their storage, which is not possible with immutable values. No function changes them."
+    },
+    {
+      "check": "immutable-states",
+      "impact": "Optimization",
+      "confidence": "High",
+      "file": "src/OysBioClaim.sol",
+      "contract": "OysBioClaim",
+      "function": "",
+      "code": [
+        "uint256 public launchPercent"
+      ],
+      "functionHash": "",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Kept in storage on purpose: a genesis block can create these contracts by writing their storage, which is not possible with immutable values. No function changes them."
+    },
+    {
+      "check": "immutable-states",
+      "impact": "Optimization",
+      "confidence": "High",
+      "file": "src/OysBioClaim.sol",
+      "contract": "OysBioClaim",
+      "function": "",
+      "code": [
+        "bytes32 public merkleRoot"
+      ],
+      "functionHash": "",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Kept in storage on purpose: a genesis block can create these contracts by writing their storage, which is not possible with immutable values. No function changes them."
+    },
+    {
+      "check": "arbitrary-send-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioFeeVault.sol",
+      "contract": "OysBioFeeVault",
+      "function": "_send(address,uint256)",
+      "code": [
+        "OysBioFeeVault._send(address,uint256)",
+        "(bool ok,) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "e0c79f8470870114",
+      "contractHash": "728cdff2982cfe2b",
+      "verdict": "intended",
+      "reason": "Private function, reached only from withdraw and withdrawAll, both onlyOwner. Paying an address chosen by the owner is the purpose of the vault."
+    },
+    {
+      "check": "missing-zero-check",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioFeeVault.sol",
+      "contract": "OysBioFeeVault",
+      "function": "transferOwnership(address)",
+      "code": [
+        "address newOwner",
+        "pendingOwner = newOwner"
+      ],
+      "functionHash": "8daec3817f304484",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "First of two steps: address(0) takes the offer back, and acceptOwnership can only be called by the named address, never by address(0)."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioFeeVault.sol",
+      "contract": "OysBioFeeVault",
+      "function": "_send(address,uint256)",
+      "code": [
+        "OysBioFeeVault._send(address,uint256)",
+        "(bool ok,) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "e0c79f8470870114",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "arbitrary-send-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "topUp(address)",
+      "code": [
+        "OysBioGasTopUp.topUp(address)",
+        "(bool ok,) = payable(relayer).call{value: amount}(\"\")"
+      ],
+      "functionHash": "8c1e0438f9f94b5f",
+      "contractHash": "efa49dd497f719e5",
+      "verdict": "no-harm",
+      "reason": "The receiver must be on the list isRelayer, which only the owner extends. The amount is the difference to targetBalance, capped per day by dailyCap, with a cooldown per relayer. The caller gains nothing."
+    },
+    {
+      "check": "reentrancy-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "topUp(address)",
+      "code": [
+        "OysBioGasTopUp.topUp(address)",
+        "(bool ok,) = payable(relayer).call{value: amount}(\"\")",
+        "busy = false"
+      ],
+      "functionHash": "8c1e0438f9f94b5f",
+      "contractHash": "efa49dd497f719e5",
+      "verdict": "no-harm",
+      "reason": "The state after the call is the lock itself (busy). It is set before the call, topUp and withdraw refuse to run while it is set, and needs returns 0 then. The daily sum and the time of the last top-up are written before the call."
+    },
+    {
+      "check": "reentrancy-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "withdraw(address,uint256)",
+      "code": [
+        "OysBioGasTopUp.withdraw(address,uint256)",
+        "(bool ok,) = to.call{value: amount}(\"\")",
+        "busy = false"
+      ],
+      "functionHash": "8a35b4f644dded5b",
+      "contractHash": "efa49dd497f719e5",
+      "verdict": "no-harm",
+      "reason": "The state after the call is the lock itself (busy); topUp and withdraw refuse to run while it is set, and only the owner can call withdraw."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "topUp(address)",
+      "code": [
+        "OysBioGasTopUp.topUp(address)",
+        "left == 0"
+      ],
+      "functionHash": "8c1e0438f9f94b5f",
+      "contractHash": "efa49dd497f719e5",
+      "verdict": "no-harm",
+      "reason": "Stops only when nothing of the daily cap is left; any smaller rest is handled by the next line, which lowers the amount to it."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "_spentOn(uint256)",
+      "code": [
+        "OysBioGasTopUp._spentOn(uint256)",
+        "return day == currentDay ? spentToday : 0"
+      ],
+      "functionHash": "6d0d94b5968a828e",
+      "contractHash": "efa49dd497f719e5",
+      "verdict": "no-harm",
+      "reason": "Compares two day numbers (block time divided by one day): on a new day the sum starts at 0 again. It is not a balance."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "topUp(address)",
+      "code": [
+        "OysBioGasTopUp.topUp(address)",
+        "amount == 0"
+      ],
+      "functionHash": "8c1e0438f9f94b5f",
+      "contractHash": "efa49dd497f719e5",
+      "verdict": "no-harm",
+      "reason": "A guard against sending nothing. Coins sent to the contract only make the amount larger, up to the target; nobody can force it to 0."
+    },
+    {
+      "check": "missing-zero-check",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "transferOwnership(address)",
+      "code": [
+        "address newOwner",
+        "pendingOwner = newOwner"
+      ],
+      "functionHash": "8daec3817f304484",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "First of two steps: address(0) takes the offer back, and acceptOwnership can only be called by the named address, never by address(0)."
+    },
+    {
+      "check": "calls-loop",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "topUp(address)",
+      "code": [
+        "OysBioGasTopUp.topUp(address)",
+        "(bool ok,) = payable(relayer).call{value: amount}(\"\")"
+      ],
+      "functionHash": "8c1e0438f9f94b5f",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Tops up a list of approved relayers in one transaction. If one cannot be paid the whole call reverts, and the caller can use topUp for the others one by one."
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "topUp(address)",
+      "code": [
+        "OysBioGasTopUp.topUp(address)",
+        "(bool ok,) = payable(relayer).call{value: amount}(\"\")",
+        "emit ToppedUp(relayer, msg.sender, amount, relayer.balance)"
+      ],
+      "functionHash": "8c1e0438f9f94b5f",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Only the order of log entries is concerned; a call back into the function is refused by its lock."
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "withdraw(address,uint256)",
+      "code": [
+        "OysBioGasTopUp.withdraw(address,uint256)",
+        "(bool ok,) = to.call{value: amount}(\"\")",
+        "emit Withdrawn(to, amount)"
+      ],
+      "functionHash": "8a35b4f644dded5b",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Only the order of log entries is concerned; a call back into the function is refused by its lock."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "topUp(address)",
+      "code": [
+        "OysBioGasTopUp.topUp(address)",
+        "last != 0 && block.timestamp < last + cooldown"
+      ],
+      "functionHash": "8c1e0438f9f94b5f",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Used for the cooldown and the daily cap. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "_spentOn(uint256)",
+      "code": [
+        "OysBioGasTopUp._spentOn(uint256)",
+        "return day == currentDay ? spentToday : 0"
+      ],
+      "functionHash": "6d0d94b5968a828e",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Used for the cooldown and the daily cap. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "needs(address)",
+      "code": [
+        "OysBioGasTopUp.needs(address)",
+        "last != 0 && block.timestamp < last + cooldown"
+      ],
+      "functionHash": "9e66747ac99b1341",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Used for the cooldown and the daily cap. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "topUp(address)",
+      "code": [
+        "OysBioGasTopUp.topUp(address)",
+        "busy = false"
+      ],
+      "functionHash": "8c1e0438f9f94b5f",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Each top-up books its own amount before it pays. The caller chooses the list and pays the gas."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "topUp(address)",
+      "code": [
+        "OysBioGasTopUp.topUp(address)",
+        "busy = true"
+      ],
+      "functionHash": "8c1e0438f9f94b5f",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Each top-up books its own amount before it pays. The caller chooses the list and pays the gas."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "topUp(address)",
+      "code": [
+        "OysBioGasTopUp.topUp(address)",
+        "currentDay = today"
+      ],
+      "functionHash": "8c1e0438f9f94b5f",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Each top-up books its own amount before it pays. The caller chooses the list and pays the gas."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "topUp(address)",
+      "code": [
+        "OysBioGasTopUp.topUp(address)",
+        "spentToday = uint128(spent + amount)"
+      ],
+      "functionHash": "8c1e0438f9f94b5f",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Each top-up books its own amount before it pays. The caller chooses the list and pays the gas."
+    },
+    {
+      "check": "cyclomatic-complexity",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "topUp(address)",
+      "code": [
+        "OysBioGasTopUp.topUp(address)"
+      ],
+      "functionHash": "8c1e0438f9f94b5f",
+      "contractHash": "",
+      "verdict": "style",
+      "reason": "Most branches are checks that revert, in a fixed order. Splitting the function would spread one decision over several places."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "withdraw(address,uint256)",
+      "code": [
+        "OysBioGasTopUp.withdraw(address,uint256)",
+        "(bool ok,) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "8a35b4f644dded5b",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioGasTopUp.sol",
+      "contract": "OysBioGasTopUp",
+      "function": "topUp(address)",
+      "code": [
+        "OysBioGasTopUp.topUp(address)",
+        "(bool ok,) = payable(relayer).call{value: amount}(\"\")"
+      ],
+      "functionHash": "8c1e0438f9f94b5f",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioGrantVesting.sol",
+      "contract": "OysBioGrantVesting",
+      "function": "recoverExcess()",
+      "code": [
+        "OysBioGrantVesting.recoverExcess()",
+        "amount == 0"
+      ],
+      "functionHash": "b1c9113f300217d2",
+      "contractHash": "cb2c227fabd35d75",
+      "verdict": "no-harm",
+      "reason": "A guard against paying nothing. Coins forced into the contract make the amount larger and go to the grantor, as described."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioGrantVesting.sol",
+      "contract": "OysBioGrantVesting",
+      "function": "release()",
+      "code": [
+        "OysBioGrantVesting.release()",
+        "amount == 0"
+      ],
+      "functionHash": "328d59d71e309f65",
+      "contractHash": "cb2c227fabd35d75",
+      "verdict": "no-harm",
+      "reason": "A guard against paying nothing. Coins sent to the contract join the same schedule, so they can only make the amount larger; nobody can hold it at 0 when a date has passed."
+    },
+    {
+      "check": "missing-zero-check",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioGrantVesting.sol",
+      "contract": "OysBioGrantVesting",
+      "function": "proposeBeneficiary(address)",
+      "code": [
+        "address next",
+        "pendingBeneficiary = next"
+      ],
+      "functionHash": "983e7ccf706d19bf",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "address(0) takes the proposal back, and confirmBeneficiary refuses address(0)."
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioGrantVesting.sol",
+      "contract": "OysBioGrantVesting",
+      "function": "release()",
+      "code": [
+        "OysBioGrantVesting.release()",
+        "(bool ok, ) = to.call{value: amount}(\"\")",
+        "emit Released(to, amount, released)"
+      ],
+      "functionHash": "328d59d71e309f65",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Only the order of log entries could change: the amounts are booked before the coins leave, so a call back in pays nothing twice."
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioGrantVesting.sol",
+      "contract": "OysBioGrantVesting",
+      "function": "recoverExcess()",
+      "code": [
+        "OysBioGrantVesting.recoverExcess()",
+        "(bool ok, ) = grantor.call{value: amount}(\"\")",
+        "emit ExcessRecovered(amount)"
+      ],
+      "functionHash": "b1c9113f300217d2",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Only the order of log entries could change: the amounts are booked before the coins leave, so a call back in pays nothing twice."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioGrantVesting.sol",
+      "contract": "OysBioGrantVesting",
+      "function": "releasesDue(uint256)",
+      "code": [
+        "OysBioGrantVesting.releasesDue(uint256)",
+        "_releaseTimes[mid] <= time"
+      ],
+      "functionHash": "39dcca6dfa243a05",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The release dates are days and months apart. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioGrantVesting.sol",
+      "contract": "OysBioGrantVesting",
+      "function": "release()",
+      "code": [
+        "OysBioGrantVesting.release()",
+        "(bool ok, ) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "328d59d71e309f65",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioGrantVesting.sol",
+      "contract": "OysBioGrantVesting",
+      "function": "revoke()",
+      "code": [
+        "OysBioGrantVesting.revoke()",
+        "(bool ok, ) = grantor.call{value: returned}(\"\")"
+      ],
+      "functionHash": "e125af2bcb115bcd",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioGrantVesting.sol",
+      "contract": "OysBioGrantVesting",
+      "function": "recoverExcess()",
+      "code": [
+        "OysBioGrantVesting.recoverExcess()",
+        "(bool ok, ) = grantor.call{value: amount}(\"\")"
+      ],
+      "functionHash": "b1c9113f300217d2",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "_send(address,uint256)",
+      "code": [
+        "OysBioHolderStaking._send(address,uint256)",
+        "amount == 0"
+      ],
+      "functionHash": "e447157f884f4536",
+      "contractHash": "9636086958d77841",
+      "verdict": "no-harm",
+      "reason": "Skips a payment of nothing (a claim while the reward pool is empty). No other condition depends on it."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "unstake(uint256)",
+      "code": [
+        "OysBioHolderStaking.unstake(uint256)",
+        "block.timestamp < p.lockUntil"
+      ],
+      "functionHash": "0094b4e430acce76",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "_accrue(OysBioHolderStaking.Position)",
+      "code": [
+        "OysBioHolderStaking._accrue(OysBioHolderStaking.Position)",
+        "rewardsEnd != 0 && rewardsEnd < end",
+        "end > p.lastAccrual",
+        "add > 0"
+      ],
+      "functionHash": "f7e715435566f3cd",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "_earned(OysBioHolderStaking.Position)",
+      "code": [
+        "OysBioHolderStaking._earned(OysBioHolderStaking.Position)",
+        "rewardsEnd != 0 && rewardsEnd < end",
+        "p.amount == 0 || end <= p.lastAccrual"
+      ],
+      "functionHash": "54d396c4e476a489",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "_stake(uint256)",
+      "code": [
+        "OysBioHolderStaking._stake(uint256)",
+        "rewardsEnd != 0 && lockUntil > rewardsEnd",
+        "lockUntil > maxLockUntil"
+      ],
+      "functionHash": "17d96d62ef1d25d3",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "unbookedRewards()",
+      "code": [
+        "OysBioHolderStaking.unbookedRewards()",
+        "rewardsEnd != 0 && rewardsEnd < end",
+        "a <= rateTimeSum"
+      ],
+      "functionHash": "713ac112717d2571",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "withdrawRewardPool(address,uint256)",
+      "code": [
+        "OysBioHolderStaking.withdrawRewardPool(address,uint256)",
+        "amount > free",
+        "uint256 free = pool > reserved ? pool - reserved : 0"
+      ],
+      "functionHash": "42b637b6e6437772",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The rewards earned so far grow with time and are kept back for the stakers. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "setRewardsEnd(uint256)",
+      "code": [
+        "OysBioHolderStaking.setRewardsEnd(uint256)",
+        "rewardsEnd != 0 && rewardsEnd <= block.timestamp",
+        "end != 0 && (end < block.timestamp + MIN_END_NOTICE || end < maxLockUntil)"
+      ],
+      "functionHash": "17a3c09173ff4fa4",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "withdrawRewardPool(address,uint256)",
+      "code": [
+        "OysBioHolderStaking.withdrawRewardPool(address,uint256)",
+        "(bool ok,) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "42b637b6e6437772",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "_send(address,uint256)",
+      "code": [
+        "OysBioHolderStaking._send(address,uint256)",
+        "(bool ok,) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "e447157f884f4536",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "arbitrary-send-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "_send(address,uint256)",
+      "code": [
+        "OysBioMining._send(address,uint256)",
+        "(bool ok,) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "602fcf5fb53c7ab7",
+      "contractHash": "1bc458b70bfd24b5",
+      "verdict": "intended",
+      "reason": "Reached from submit (beneficiary and fee receiver are part of the hashed solution, so nobody can redirect a reward) and from withdraw (onlyAdmin, and only while paused or after the end). Both are nonReentrant."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "submit(uint256,address,address,uint16,uint256)",
+      "code": [
+        "OysBioMining.submit(uint256,address,address,uint16,uint256)",
+        "uint256 used = f.day == day ? f.amount : 0"
+      ],
+      "functionHash": "9bbe2a50114a9f25",
+      "contractHash": "1bc458b70bfd24b5",
+      "verdict": "no-harm",
+      "reason": "Compares two day numbers (block time divided by one day) for the free daily limit: on a new day the sum starts at 0 again. It is not a balance."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "challengeOf(uint256)",
+      "code": [
+        "OysBioMining.challengeOf(uint256)",
+        "seed == bytes32(0)"
+      ],
+      "functionHash": "392d558597ee29ff",
+      "contractHash": "1bc458b70bfd24b5",
+      "verdict": "no-harm",
+      "reason": "blockhash gives exactly 0 for a block outside its window of 256; that is the documented way to notice it."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "_roll(uint256)",
+      "code": [
+        "OysBioMining._roll(uint256)",
+        "cur == epoch"
+      ],
+      "functionHash": "602c19f833032055",
+      "contractHash": "1bc458b70bfd24b5",
+      "verdict": "no-harm",
+      "reason": "Compares epoch numbers (and a counter with 0) to see whether a new epoch has begun. A skipped epoch is a different number as well and is handled in _retarget."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "freeLeftToday(address)",
+      "code": [
+        "OysBioMining.freeLeftToday(address)",
+        "uint256 used = f.day == block.timestamp / 1 days ? f.amount : 0"
+      ],
+      "functionHash": "a8ffe541e9d59c9e",
+      "contractHash": "1bc458b70bfd24b5",
+      "verdict": "no-harm",
+      "reason": "Compares two day numbers (block time divided by one day) for the free daily limit: on a new day the sum starts at 0 again. It is not a balance."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "_workOf(uint256)",
+      "code": [
+        "OysBioMining._workOf(uint256)",
+        "return (target, e == epoch ? epochWeight : 0)"
+      ],
+      "functionHash": "e09746fdfc726023",
+      "contractHash": "1bc458b70bfd24b5",
+      "verdict": "no-harm",
+      "reason": "Compares epoch numbers (and a counter with 0) to see whether a new epoch has begun. A skipped epoch is a different number as well and is handled in _retarget."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "submit(uint256,address,address,uint16,uint256)",
+      "code": [
+        "OysBioMining.submit(uint256,address,address,uint16,uint256)",
+        "reward == 0"
+      ],
+      "functionHash": "9bbe2a50114a9f25",
+      "contractHash": "1bc458b70bfd24b5",
+      "verdict": "no-harm",
+      "reason": "The reward is the smaller of the fixed reward and the balance; 0 means that the pool is empty, and then no solution is taken. More coins only refill the pool."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "_workOf(uint256)",
+      "code": [
+        "OysBioMining._workOf(uint256)",
+        "e == epoch || totalSolutions == 0"
+      ],
+      "functionHash": "e09746fdfc726023",
+      "contractHash": "1bc458b70bfd24b5",
+      "verdict": "no-harm",
+      "reason": "Compares epoch numbers (and a counter with 0) to see whether a new epoch has begun. A skipped epoch is a different number as well and is handled in _retarget."
+    },
+    {
+      "check": "missing-zero-check",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "setBooster(address)",
+      "code": [
+        "address newBooster",
+        "booster = newBooster"
+      ],
+      "functionHash": "8149cdeb80ad78b6",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "address(0) as booster shop stops new boosters; the comment of setBooster says so."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "freeLeftToday(address)",
+      "code": [
+        "OysBioMining.freeLeftToday(address)",
+        "uint256 used = f.day == block.timestamp / 1 days ? f.amount : 0"
+      ],
+      "functionHash": "a8ffe541e9d59c9e",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Only the day number of the free daily limit. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours. Work and difficulty use block numbers."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "submit(uint256,address,address,uint16,uint256)",
+      "code": [
+        "OysBioMining.submit(uint256,address,address,uint16,uint256)",
+        "uint256 used = f.day == day ? f.amount : 0"
+      ],
+      "functionHash": "9bbe2a50114a9f25",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Only the day number of the free daily limit. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours. Work and difficulty use block numbers."
+    },
+    {
+      "check": "cyclomatic-complexity",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "constructor(address,address,OysBioMining.Config)",
+      "code": [
+        "OysBioMining.constructor(address,address,OysBioMining.Config)"
+      ],
+      "functionHash": "772cfdc43d76cdef",
+      "contractHash": "",
+      "verdict": "style",
+      "reason": "One check per setting, one after the other."
+    },
+    {
+      "check": "cyclomatic-complexity",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "submit(uint256,address,address,uint16,uint256)",
+      "code": [
+        "OysBioMining.submit(uint256,address,address,uint16,uint256)"
+      ],
+      "functionHash": "9bbe2a50114a9f25",
+      "contractHash": "",
+      "verdict": "style",
+      "reason": "Most branches are checks that revert, in a fixed order. Splitting the function would spread one decision over several places."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "_send(address,uint256)",
+      "code": [
+        "OysBioMining._send(address,uint256)",
+        "(bool ok,) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "602fcf5fb53c7ab7",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioMultiSender.sol",
+      "contract": "OysBioMultiSender",
+      "function": "_sendNative(bytes32,uint256,address,uint256)",
+      "code": [
+        "OysBioMultiSender._sendNative(bytes32,uint256,address,uint256)",
+        "assembly (\"memory-safe\") { ok := call(gas(), recipient, amount, 0, 0, 0, 0) }"
+      ],
+      "functionHash": "74660fb1851c0bee",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Sends coins without copying what the receiver answers, so a huge answer cannot use up the gas. The result of the call is checked."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioMultiSenderV2.sol",
+      "contract": "OysBioMultiSenderV2",
+      "function": "_sendNative(bytes32,uint256,address,uint256)",
+      "code": [
+        "OysBioMultiSenderV2._sendNative(bytes32,uint256,address,uint256)",
+        "assembly (\"memory-safe\") { ok := call(gas(), recipient, amount, 0, 0, 0, 0) }"
+      ],
+      "functionHash": "74660fb1851c0bee",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Sends coins without copying what the receiver answers, so a huge answer cannot use up the gas. The result of the call is checked."
+    },
+    {
+      "check": "calls-loop",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioMultiSenderV3.sol",
+      "contract": "OysBioMultiSenderV3",
+      "function": "_sendToken(bytes32,IERC20,uint256,address,uint256)",
+      "code": [
+        "OysBioMultiSenderV3._sendToken(bytes32,IERC20,uint256,address,uint256)",
+        "uint256 afterwards = token.balanceOf(recipient)"
+      ],
+      "functionHash": "6d4a0de18632a042",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "One transfer per receiver is the purpose of the contract. The caller chooses the list and pays the gas; if one transfer fails, all of them are undone."
+    },
+    {
+      "check": "calls-loop",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioMultiSenderV3.sol",
+      "contract": "OysBioMultiSenderV3",
+      "function": "_sendToken(bytes32,IERC20,uint256,address,uint256)",
+      "code": [
+        "OysBioMultiSenderV3._sendToken(bytes32,IERC20,uint256,address,uint256)",
+        "uint256 before = token.balanceOf(recipient)"
+      ],
+      "functionHash": "6d4a0de18632a042",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "One transfer per receiver is the purpose of the contract. The caller chooses the list and pays the gas; if one transfer fails, all of them are undone."
+    },
+    {
+      "check": "calls-loop",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioMultiSenderV3.sol",
+      "contract": "OysBioMultiSenderV3",
+      "function": "_sendToken(bytes32,IERC20,uint256,address,uint256)",
+      "code": [
+        "OysBioMultiSenderV3._sendToken(bytes32,IERC20,uint256,address,uint256)",
+        "uint256 afterwards = token.balanceOf(recipient)"
+      ],
+      "functionHash": "6d4a0de18632a042",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "One transfer per receiver is the purpose of the contract. The caller chooses the list and pays the gas; if one transfer fails, all of them are undone."
+    },
+    {
+      "check": "calls-loop",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioMultiSenderV3.sol",
+      "contract": "OysBioMultiSenderV3",
+      "function": "_sendToken(bytes32,IERC20,uint256,address,uint256)",
+      "code": [
+        "OysBioMultiSenderV3._sendToken(bytes32,IERC20,uint256,address,uint256)",
+        "uint256 before = token.balanceOf(recipient)"
+      ],
+      "functionHash": "6d4a0de18632a042",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "One transfer per receiver is the purpose of the contract. The caller chooses the list and pays the gas; if one transfer fails, all of them are undone."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioMultiSenderV3.sol",
+      "contract": "OysBioMultiSenderV3",
+      "function": "_sendNative(bytes32,uint256,address,uint256)",
+      "code": [
+        "OysBioMultiSenderV3._sendNative(bytes32,uint256,address,uint256)",
+        "assembly (\"memory-safe\") { ok := call(gas(), recipient, amount, 0, 0, 0, 0) }"
+      ],
+      "functionHash": "74660fb1851c0bee",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Sends coins without copying what the receiver answers, so a huge answer cannot use up the gas. The result of the call is checked."
+    },
+    {
+      "check": "missing-zero-check",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNFTMarket.sol",
+      "contract": "OysBioNFTMarket",
+      "function": "proposeAdmin(address)",
+      "code": [
+        "address a",
+        "pendingAdmin = a"
+      ],
+      "functionHash": "63d6d8845922557e",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "First of two steps: address(0) takes the offer back, and acceptAdmin refuses address(0)."
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNFTMarket.sol",
+      "contract": "OysBioNFTMarket",
+      "function": "buy(address,uint256)",
+      "code": [
+        "OysBioNFTMarket.buy(address,uint256)",
+        "nft.safeTransferFrom(l.seller, msg.sender, tokenId)",
+        "nft.safeTransferFrom(l.seller, msg.sender, tokenId)",
+        "_pay(feeRecipient, fee)",
+        "credits[to] += amount",
+        "_pay(royaltyTo, royalty)",
+        "credits[to] += amount",
+        "_pay(l.seller, toSeller)",
+        "credits[to] += amount"
+      ],
+      "functionHash": "6d545b8b37422366",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "buy and withdraw are nonReentrant and the listing is deleted before the first call. What is written afterwards only adds a credit for a receiver who refused the coins."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNFTMarket.sol",
+      "contract": "OysBioNFTMarket",
+      "function": "isLive(address,uint256)",
+      "code": [
+        "OysBioNFTMarket.isLive(address,uint256)",
+        "l.expires != 0 && block.timestamp >= l.expires"
+      ],
+      "functionHash": "46b76f8ec40f8184",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Only the end of a listing, chosen by the seller. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNFTMarket.sol",
+      "contract": "OysBioNFTMarket",
+      "function": "list(address,uint256,uint256,uint64)",
+      "code": [
+        "OysBioNFTMarket.list(address,uint256,uint256,uint64)",
+        "expires != 0 && expires <= block.timestamp"
+      ],
+      "functionHash": "1fafb347403b5f8f",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Only the end of a listing, chosen by the seller. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNFTMarket.sol",
+      "contract": "OysBioNFTMarket",
+      "function": "buy(address,uint256)",
+      "code": [
+        "OysBioNFTMarket.buy(address,uint256)",
+        "l.expires != 0 && block.timestamp >= l.expires"
+      ],
+      "functionHash": "5fdfcc1590e50b77",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Only the end of a listing, chosen by the seller. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioNFTMarket.sol",
+      "contract": "OysBioNFTMarket",
+      "function": "_send(address,uint256,uint256)",
+      "code": [
+        "OysBioNFTMarket._send(address,uint256,uint256)",
+        "assembly (\"memory-safe\") { ok := call(gasLimit, to, amount, 0, 0, 0, 0) }"
+      ],
+      "functionHash": "236addc2a405e87f",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Sends coins with a gas limit and without copying what the receiver answers. The result is returned and checked."
+    },
+    {
+      "check": "missing-zero-check",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNFTMarketV2.sol",
+      "contract": "OysBioNFTMarketV2",
+      "function": "proposeAdmin(address)",
+      "code": [
+        "address a",
+        "pendingAdmin = a"
+      ],
+      "functionHash": "63d6d8845922557e",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "First of two steps: address(0) takes the offer back, and acceptAdmin refuses address(0)."
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNFTMarketV2.sol",
+      "contract": "OysBioNFTMarketV2",
+      "function": "buy(address,uint256)",
+      "code": [
+        "OysBioNFTMarketV2.buy(address,uint256)",
+        "nft.safeTransferFrom(l.seller, msg.sender, tokenId)",
+        "nft.safeTransferFrom(l.seller, msg.sender, tokenId)",
+        "_pay(feeRecipient, fee)",
+        "credits[to] += amount",
+        "_pay(royaltyTo, royalty)",
+        "credits[to] += amount",
+        "_pay(l.seller, toSeller)",
+        "credits[to] += amount"
+      ],
+      "functionHash": "d942a1e7f6492fde",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "buy and withdraw are nonReentrant and the listing is deleted before the first call. What is written afterwards only adds a credit for a receiver who refused the coins."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNFTMarketV2.sol",
+      "contract": "OysBioNFTMarketV2",
+      "function": "buy(address,uint256)",
+      "code": [
+        "OysBioNFTMarketV2.buy(address,uint256)",
+        "l.expires != 0 && block.timestamp >= l.expires"
+      ],
+      "functionHash": "6f9e7bf7bb277cfa",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Only the end of a listing, chosen by the seller. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNFTMarketV2.sol",
+      "contract": "OysBioNFTMarketV2",
+      "function": "isLive(address,uint256)",
+      "code": [
+        "OysBioNFTMarketV2.isLive(address,uint256)",
+        "l.expires != 0 && block.timestamp >= l.expires"
+      ],
+      "functionHash": "46b76f8ec40f8184",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Only the end of a listing, chosen by the seller. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNFTMarketV2.sol",
+      "contract": "OysBioNFTMarketV2",
+      "function": "list(address,uint256,uint256,uint64)",
+      "code": [
+        "OysBioNFTMarketV2.list(address,uint256,uint256,uint64)",
+        "expires != 0 && expires <= block.timestamp"
+      ],
+      "functionHash": "9a9f1ce743a9e87f",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Only the end of a listing, chosen by the seller. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioNFTMarketV2.sol",
+      "contract": "OysBioNFTMarketV2",
+      "function": "_send(address,uint256,uint256)",
+      "code": [
+        "OysBioNFTMarketV2._send(address,uint256,uint256)",
+        "assembly (\"memory-safe\") { ok := call(gasLimit, to, amount, 0, 0, 0, 0) }"
+      ],
+      "functionHash": "236addc2a405e87f",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Sends coins with a gas limit and without copying what the receiver answers. The result is returned and checked."
+    },
+    {
+      "check": "cyclomatic-complexity",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioNFTMarketV2.sol",
+      "contract": "OysBioNFTMarketV2",
+      "function": "buy(address,uint256)",
+      "code": [
+        "OysBioNFTMarketV2.buy(address,uint256)"
+      ],
+      "functionHash": "6f9e7bf7bb277cfa",
+      "contractHash": "",
+      "verdict": "style",
+      "reason": "Most branches are checks that revert, in a fixed order. Splitting the function would spread one decision over several places."
+    },
+    {
+      "check": "missing-zero-check",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNFTMarketV3.sol",
+      "contract": "OysBioNFTMarketV3",
+      "function": "proposeAdmin(address)",
+      "code": [
+        "address a",
+        "pendingAdmin = a"
+      ],
+      "functionHash": "63d6d8845922557e",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "First of two steps: address(0) takes the offer back, and acceptAdmin refuses address(0)."
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNFTMarketV3.sol",
+      "contract": "OysBioNFTMarketV3",
+      "function": "buy(address,uint256,uint64)",
+      "code": [
+        "OysBioNFTMarketV3.buy(address,uint256,uint64)",
+        "nft.safeTransferFrom(l.seller, msg.sender, tokenId)",
+        "nft.safeTransferFrom(l.seller, msg.sender, tokenId)",
+        "_pay(feeRecipient, fee)",
+        "credits[to] += amount",
+        "_pay(royaltyTo, royalty)",
+        "credits[to] += amount",
+        "_pay(l.seller, toSeller)",
+        "credits[to] += amount"
+      ],
+      "functionHash": "61bc759a874738e4",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "buy and withdraw are nonReentrant and the listing is deleted before the first call. What is written afterwards only adds a credit for a receiver who refused the coins."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNFTMarketV3.sol",
+      "contract": "OysBioNFTMarketV3",
+      "function": "isLive(address,uint256)",
+      "code": [
+        "OysBioNFTMarketV3.isLive(address,uint256)",
+        "l.expires != 0 && block.timestamp >= l.expires"
+      ],
+      "functionHash": "e834b5e49ad5afc0",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Only the end of a listing, chosen by the seller. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNFTMarketV3.sol",
+      "contract": "OysBioNFTMarketV3",
+      "function": "list(address,uint256,uint256,uint64)",
+      "code": [
+        "OysBioNFTMarketV3.list(address,uint256,uint256,uint64)",
+        "expires != 0 && expires <= block.timestamp"
+      ],
+      "functionHash": "2e3968966a3cdefb",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Only the end of a listing, chosen by the seller. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNFTMarketV3.sol",
+      "contract": "OysBioNFTMarketV3",
+      "function": "buy(address,uint256,uint64)",
+      "code": [
+        "OysBioNFTMarketV3.buy(address,uint256,uint64)",
+        "l.expires != 0 && block.timestamp >= l.expires"
+      ],
+      "functionHash": "acdc6440c04ca07f",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Only the end of a listing, chosen by the seller. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioNFTMarketV3.sol",
+      "contract": "OysBioNFTMarketV3",
+      "function": "_send(address,uint256,uint256)",
+      "code": [
+        "OysBioNFTMarketV3._send(address,uint256,uint256)",
+        "assembly (\"memory-safe\") { ok := call(gasLimit, to, amount, 0, 0, 0, 0) }"
+      ],
+      "functionHash": "236addc2a405e87f",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Sends coins with a gas limit and without copying what the receiver answers. The result is returned and checked."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioNFTMarketV3.sol",
+      "contract": "OysBioNFTMarketV3",
+      "function": "_registration(address,uint256)",
+      "code": [
+        "OysBioNFTMarketV3._registration(address,uint256)",
+        "assembly (\"memory-safe\") { if staticcall(ASK_GAS, collection, add(ask, 32), mload(ask), 0, 32) { if eq(returndatasize(), 32) { let w := mload(0) if iszero(shr(64, w)) { r := w } } } }"
+      ],
+      "functionHash": "1896261d64128cc3",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Reads at most one word from a collection, with a gas limit, so a hostile collection cannot use up the gas."
+    },
+    {
+      "check": "cyclomatic-complexity",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioNFTMarketV3.sol",
+      "contract": "OysBioNFTMarketV3",
+      "function": "buy(address,uint256,uint64)",
+      "code": [
+        "OysBioNFTMarketV3.buy(address,uint256,uint64)"
+      ],
+      "functionHash": "acdc6440c04ca07f",
+      "contractHash": "",
+      "verdict": "style",
+      "reason": "Most branches are checks that revert, in a fixed order. Splitting the function would spread one decision over several places."
+    },
+    {
+      "check": "reentrancy-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioNameBuyGuard.sol",
+      "contract": "OysBioNameBuyGuard",
+      "function": "buy(uint256,uint64,bool)",
+      "code": [
+        "OysBioNameBuyGuard.buy(uint256,uint64,bool)",
+        "IOysBioNFTMarketForGuard(market).buy{value: msg.value}(names, tokenId)",
+        "_buying = 0"
+      ],
+      "functionHash": "d72eef3e686f1ead",
+      "contractHash": "3291070ff7d25383",
+      "verdict": "no-harm",
+      "reason": "The state after the call is the lock itself (_buying). While the market runs, a second buy reverts with Busy and onERC721Received takes only the one name being bought, from the market. The contract keeps no coins and no names between calls."
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNameBuyGuard.sol",
+      "contract": "OysBioNameBuyGuard",
+      "function": "buy(uint256,uint64,bool)",
+      "code": [
+        "OysBioNameBuyGuard.buy(uint256,uint64,bool)",
+        "IOysBioNFTMarketForGuard(market).buy{value: msg.value}(names, tokenId)",
+        "IERC721(names).safeTransferFrom(address(this), msg.sender, tokenId)",
+        "IOysBioNFTMarketForGuard(market).buy{value: msg.value}(names, tokenId)",
+        "emit GuardedBuy(tokenId, msg.sender, mb, expiry, msg.value)"
+      ],
+      "functionHash": "d72eef3e686f1ead",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Only the order of log entries is concerned; a call back into the function is refused by its lock."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "_register(string,address,uint256,bytes32,uint256)",
+      "code": [
+        "OysBioNames._register(string,address,uint256,bytes32,uint256)",
+        "bool burntHere = _burntBlock[key] == block.number"
+      ],
+      "functionHash": "85d1c6f163494a89",
+      "contractHash": "fd5df596a74344d1",
+      "verdict": "no-harm",
+      "reason": "Same block or not is exactly the question: a name burnt in this block may be registered again only from the next block on."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "freeRenewalFrom(address)",
+      "code": [
+        "OysBioNames.freeRenewalFrom(address)",
+        "return last == 0 ? 0 : last + period - period / 8"
+      ],
+      "functionHash": "d6061408b375c8cf",
+      "contractHash": "fd5df596a74344d1",
+      "verdict": "no-harm",
+      "reason": "0 is the value of an address that never used a free registration or renewal; it is a stored time, not a balance."
+    },
+    {
+      "check": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "_parse(bytes)",
+      "code": [
+        "uint256 s"
+      ],
+      "functionHash": "a6d59f4f3679f786",
+      "contractHash": "fd5df596a74344d1",
+      "verdict": "no-harm",
+      "reason": "A counter or a sum that starts at 0, the default value in Solidity."
+    },
+    {
+      "check": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "_parse(bytes)",
+      "code": [
+        "uint256 k"
+      ],
+      "functionHash": "a6d59f4f3679f786",
+      "contractHash": "fd5df596a74344d1",
+      "verdict": "no-harm",
+      "reason": "A counter or a sum that starts at 0, the default value in Solidity."
+    },
+    {
+      "check": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "_parse(bytes)",
+      "code": [
+        "uint256 j"
+      ],
+      "functionHash": "a6d59f4f3679f786",
+      "contractHash": "fd5df596a74344d1",
+      "verdict": "no-harm",
+      "reason": "A counter or a sum that starts at 0, the default value in Solidity."
+    },
+    {
+      "check": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "_parse(bytes)",
+      "code": [
+        "uint256 n"
+      ],
+      "functionHash": "a6d59f4f3679f786",
+      "contractHash": "fd5df596a74344d1",
+      "verdict": "no-harm",
+      "reason": "A counter or a sum that starts at 0, the default value in Solidity."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "_register(string,address,uint256,bytes32,uint256)",
+      "code": [
+        "OysBioNames._register(string,address,uint256,bytes32,uint256)",
+        "p != 0 && !_held(p)"
+      ],
+      "functionHash": "85d1c6f163494a89",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "heldBy(address)",
+      "code": [
+        "OysBioNames.heldBy(address)",
+        "key == 0 || !_held(key)"
+      ],
+      "functionHash": "dd6c44f3bfcd9bd4",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "_renew(string,address,uint256)",
+      "code": [
+        "OysBioNames._renew(string,address,uint256)",
+        "block.timestamp < from"
+      ],
+      "functionHash": "abed6a1136c2a8cd",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "setPrimary(string)",
+      "code": [
+        "OysBioNames.setPrimary(string)",
+        "block.timestamp >= _expiry[key]"
+      ],
+      "functionHash": "30575325718542b2",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "expiryOf(string)",
+      "code": [
+        "OysBioNames.expiryOf(string)",
+        "key == 0 || !_held(key)"
+      ],
+      "functionHash": "c3a5d51172192d95",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "_useCommit(string,address,bytes32)",
+      "code": [
+        "OysBioNames._useCommit(string,address,bytes32)",
+        "block.timestamp > uint256(c.time) + MAX_COMMIT_AGE"
+      ],
+      "functionHash": "64fa2d9e67dcd518",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "_update(address,uint256,address)",
+      "code": [
+        "OysBioNames._update(address,uint256,address)",
+        "prev != address(0) && to != address(0) && block.timestamp >= _expiry[key]"
+      ],
+      "functionHash": "1f560ac16a5cbffb",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "addressOf(string)",
+      "code": [
+        "OysBioNames.addressOf(string)",
+        "key == 0 || block.timestamp >= _expiry[key]"
+      ],
+      "functionHash": "b4725b022441fbae",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "_useSignature(address,uint256,bytes32,bytes)",
+      "code": [
+        "OysBioNames._useSignature(address,uint256,bytes32,bytes)",
+        "block.timestamp > deadline",
+        "deadline > block.timestamp + MAX_DEADLINE"
+      ],
+      "functionHash": "4b0ebd5f99a7b52d",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "_seed(OysBioNames.Seed,uint64,uint64)",
+      "code": [
+        "OysBioNames._seed(OysBioNames.Seed,uint64,uint64)",
+        "s.holder == address(0) || s.expiry == 0 || s.lastFree > block.timestamp",
+        "s.expiry != PERMANENT && s.expiry > block.timestamp + period_",
+        "block.timestamp >= uint256(s.expiry) + grace_"
+      ],
+      "functionHash": "d23d3ff62a4e57b1",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "registrationFee(address)",
+      "code": [
+        "OysBioNames.registrationFee(address)",
+        "return p != 0 && _held(p) ? fee : 0"
+      ],
+      "functionHash": "c5613cada4f4e49a",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "commit(bytes32)",
+      "code": [
+        "OysBioNames.commit(bytes32)",
+        "c.time != 0 && block.timestamp <= uint256(c.time) + MAX_COMMIT_AGE"
+      ],
+      "functionHash": "458dc2dec6b0f787",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "makePermanent(string)",
+      "code": [
+        "OysBioNames.makePermanent(string)",
+        "block.timestamp >= _expiry[key]"
+      ],
+      "functionHash": "8278f1345644f556",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "statusOf(string)",
+      "code": [
+        "OysBioNames.statusOf(string)",
+        "holder != 0 && holder != key && _held(holder)",
+        "return (block.timestamp < _expiry[key] ? Status.Active : Status.Grace, _ownerOf(uint256(key)), _expiry[key], \"\")"
+      ],
+      "functionHash": "c95bca52d9af03d3",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "freeRenewalFrom(address)",
+      "code": [
+        "OysBioNames.freeRenewalFrom(address)",
+        "return last == 0 ? 0 : last + period - period / 8"
+      ],
+      "functionHash": "d6061408b375c8cf",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "nameOf(address)",
+      "code": [
+        "OysBioNames.nameOf(address)",
+        "key == 0 || block.timestamp >= _expiry[key]"
+      ],
+      "functionHash": "8bf0b7ae2ba9c0bc",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "_held(bytes32)",
+      "code": [
+        "OysBioNames._held(bytes32)",
+        "return _ownerOf(uint256(key)) != address(0) && block.timestamp < uint256(_expiry[key]) + grace"
+      ],
+      "functionHash": "b506c40abc955ffe",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Names last a year, the grace period 30 days, commitments and signatures at most a day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "namesOf(address,uint256,uint256)",
+      "code": [
+        "OysBioNames.namesOf(address,uint256,uint256)",
+        "assembly { mstore(names, k) mstore(expiries, k) }"
+      ],
+      "functionHash": "0a49ba2b744096ed",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Shortens two arrays made in the same function to the number of entries filled; the length can only become smaller."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "_update(address,uint256,address)",
+      "code": [
+        "OysBioNames._update(address,uint256,address)",
+        "delete _primary[from]"
+      ],
+      "functionHash": "1f560ac16a5cbffb",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Runs once, at creation, for the names copied from the version before; for a new token there is no sender whose entry could be deleted."
+    },
+    {
+      "check": "cyclomatic-complexity",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "_parse(bytes)",
+      "code": [
+        "OysBioNames._parse(bytes)"
+      ],
+      "functionHash": "a6d59f4f3679f786",
+      "contractHash": "",
+      "verdict": "style",
+      "reason": "Most branches are checks that revert, in a fixed order. Splitting the function would spread one decision over several places."
+    },
+    {
+      "check": "cyclomatic-complexity",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "_register(string,address,uint256,bytes32,uint256)",
+      "code": [
+        "OysBioNames._register(string,address,uint256,bytes32,uint256)"
+      ],
+      "functionHash": "85d1c6f163494a89",
+      "contractHash": "",
+      "verdict": "style",
+      "reason": "Most branches are checks that revert, in a fixed order. Splitting the function would spread one decision over several places."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "_payFee(uint256)",
+      "code": [
+        "OysBioNames._payFee(uint256)",
+        "(bool ok,) = feeVault.call{value: amount}(\"\")"
+      ],
+      "functionHash": "06423714b4c71df4",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "naming-convention",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioNames.sol",
+      "contract": "OysBioNames",
+      "function": "DOMAIN_SEPARATOR()",
+      "code": [
+        "OysBioNames.DOMAIN_SEPARATOR()"
+      ],
+      "functionHash": "d22705d39b0d24c4",
+      "contractHash": "",
+      "verdict": "style",
+      "reason": "The name is fixed by the interface it belongs to (Uniswap V2 router, EIP-712 / ERC-2612, privacy pool)."
+    },
+    {
+      "check": "missing-zero-check",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioPay.sol",
+      "contract": "OysBioPay",
+      "function": "transferOwnership(address)",
+      "code": [
+        "address newOwner",
+        "pendingOwner = newOwner"
+      ],
+      "functionHash": "8daec3817f304484",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "First of two steps: address(0) takes the offer back, and acceptOwnership can only be called by the named address, never by address(0)."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioPay.sol",
+      "contract": "OysBioPay",
+      "function": "rescueToken(address,address,uint256)",
+      "code": [
+        "OysBioPay.rescueToken(address,address,uint256)",
+        "(bool ok, bytes memory ret) = token.call(abi.encodeWithSignature(\"transfer(address,uint256)\", to, amount))"
+      ],
+      "functionHash": "e96bdd02fd34a2fa",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Accepts tokens that return true or nothing. The call, the code of the token and the answer are all checked."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioPay.sol",
+      "contract": "OysBioPay",
+      "function": "withdraw(address,uint256)",
+      "code": [
+        "OysBioPay.withdraw(address,uint256)",
+        "(bool ok,) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "c036d01aa3e4d05c",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "arbitrary-send-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioPriceReserve.sol",
+      "contract": "OysBioPriceReserve",
+      "function": "_sellTo(uint256,uint256,uint256,bool)",
+      "code": [
+        "OysBioPriceReserve._sellTo(uint256,uint256,uint256,bool)",
+        "(bool ok,) = msg.sender.call{value: oys}(\"\")"
+      ],
+      "functionHash": "fe6507566fc331f1",
+      "contractHash": "9d071d0d109b9591",
+      "verdict": "no-harm",
+      "reason": "The receiver is the caller, who has paid first: safeTransferFrom of usdIn (rounded up) runs before the coins leave. buy and buyRefill are nonReentrant and limited per day."
+    },
+    {
+      "check": "divide-before-multiply",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioPriceReserve.sol",
+      "contract": "OysBioPriceReserve",
+      "function": "defend()",
+      "code": [
+        "OysBioPriceReserve.defend()",
+        "oys = (usdIn * 997 * x) / (y * 1000 + usdIn * 997)",
+        "usdIn * ONE > oys * COST_PRICE"
+      ],
+      "functionHash": "b3aff3f4efabfb78",
+      "contractHash": "9d071d0d109b9591",
+      "verdict": "intended",
+      "reason": "oys is the pool's own output formula, rounded down as the pool does; the second line only checks that the price paid is not above COST_PRICE, and the rounding makes that check stricter."
+    },
+    {
+      "check": "divide-before-multiply",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioPriceReserve.sol",
+      "contract": "OysBioPriceReserve",
+      "function": "defend()",
+      "code": [
+        "OysBioPriceReserve.defend()",
+        "usdIn = (Math.sqrt(9 * y * y + 3_988_000 * y * t) - 1997 * y) / 1994",
+        "oys = (usdIn * 997 * x) / (y * 1000 + usdIn * 997)"
+      ],
+      "functionHash": "b3aff3f4efabfb78",
+      "contractHash": "9d071d0d109b9591",
+      "verdict": "intended",
+      "reason": "The amount to buy, rounded down to a whole unit of the 6-decimal dollar: the purchase stops at most a fraction of a cent before the floor price, never past it."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioPriceReserve.sol",
+      "contract": "OysBioPriceReserve",
+      "function": "defend()",
+      "code": [
+        "OysBioPriceReserve.defend()",
+        "oys == 0"
+      ],
+      "functionHash": "b3aff3f4efabfb78",
+      "contractHash": "9d071d0d109b9591",
+      "verdict": "no-harm",
+      "reason": "Nothing to buy: the function returns without trading. It is a result of the pool formula, not a balance somebody could hold at one value."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioPriceReserve.sol",
+      "contract": "OysBioPriceReserve",
+      "function": "poolCapacity()",
+      "code": [
+        "OysBioPriceReserve.poolCapacity()",
+        "lp == 0 || supply == 0"
+      ],
+      "functionHash": "ee40edc84f2565d9",
+      "contractHash": "9d071d0d109b9591",
+      "verdict": "no-harm",
+      "reason": "Avoids a division by zero when the reserve holds no pool tokens or the pool is new. Pool tokens sent to it only raise lp, which are then really locked here."
+    },
+    {
+      "check": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioPriceReserve.sol",
+      "contract": "OysBioPriceReserve",
+      "function": "poolReserves()",
+      "code": [
+        "OysBioPriceReserve.poolReserves()",
+        "(uint112 r0, uint112 r1,) = pair.getReserves()"
+      ],
+      "functionHash": "a484d05cffa70a9a",
+      "contractHash": "9d071d0d109b9591",
+      "verdict": "intended",
+      "reason": "The third value of getReserves is the time of the last trade, which is not needed."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioPriceReserve.sol",
+      "contract": "OysBioPriceReserve",
+      "function": "_sellTo(uint256,uint256,uint256,bool)",
+      "code": [
+        "OysBioPriceReserve._sellTo(uint256,uint256,uint256,bool)",
+        "(bool ok,) = msg.sender.call{value: oys}(\"\")"
+      ],
+      "functionHash": "fe6507566fc331f1",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "divide-before-multiply",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioPrivateVault.sol",
+      "contract": "OysBioPrivateVault",
+      "function": "_flow(uint256)",
+      "code": [
+        "OysBioPrivateVault._flow(uint256)",
+        "half = limit / 2",
+        "uint256 drained = (half * time) / 1 days"
+      ],
+      "functionHash": "f4e6a1cd2d7176be",
+      "contractHash": "c637bd08760f6689",
+      "verdict": "intended",
+      "reason": "half is rounded down by at most 1 wei, so the limit drains at most that much slower. The error is on the safe side."
+    },
+    {
+      "check": "divide-before-multiply",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioPrivateVault.sol",
+      "contract": "OysBioPrivateVault",
+      "function": "_flow(uint256)",
+      "code": [
+        "OysBioPrivateVault._flow(uint256)",
+        "uint256 limit = (held / 100) * _rules.percent"
+      ],
+      "functionHash": "f4e6a1cd2d7176be",
+      "contractHash": "c637bd08760f6689",
+      "verdict": "intended",
+      "reason": "Loses less than 100 wei of the balance before the percentage; the limit becomes smaller by less than 10,000 wei, never larger."
+    },
+    {
+      "check": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioPrivateVault.sol",
+      "contract": "OysBioPrivateVault",
+      "function": "_signers(bytes32,bytes,uint256,uint256)",
+      "code": [
+        "uint256 next"
+      ],
+      "functionHash": "b73b083158c19dc1",
+      "contractHash": "c637bd08760f6689",
+      "verdict": "no-harm",
+      "reason": "A counter or a sum that starts at 0, the default value in Solidity."
+    },
+    {
+      "check": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioPrivateVault.sol",
+      "contract": "OysBioPrivateVault",
+      "function": "_batch(bytes)",
+      "code": [
+        "uint256 total"
+      ],
+      "functionHash": "3c5842dce98248bc",
+      "contractHash": "c637bd08760f6689",
+      "verdict": "no-harm",
+      "reason": "A counter or a sum that starts at 0, the default value in Solidity."
+    },
+    {
+      "check": "missing-zero-check",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioPrivateVault.sol",
+      "contract": "OysBioPrivateVault",
+      "function": "transferOwnership(address)",
+      "code": [
+        "address newOwner",
+        "pendingOwner = newOwner"
+      ],
+      "functionHash": "8daec3817f304484",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "First of two steps: address(0) takes the offer back, and acceptOwnership can only be called by the named address, never by address(0)."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioPrivateVault.sol",
+      "contract": "OysBioPrivateVault",
+      "function": "receive()",
+      "code": [
+        "OysBioPrivateVault.receive()",
+        "block.timestamp >= _rules.depositsUntil"
+      ],
+      "functionHash": "51f9a1b79f90c560",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The limit drains over 24 hours and deposits end on a date. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioPrivateVault.sol",
+      "contract": "OysBioPrivateVault",
+      "function": "_flow(uint256)",
+      "code": [
+        "OysBioPrivateVault._flow(uint256)",
+        "time > 100 days",
+        "uint256 time = block.timestamp > outflowTime ? block.timestamp - outflowTime : 0"
+      ],
+      "functionHash": "f4e6a1cd2d7176be",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The limit drains over 24 hours and deposits end on a date. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioPrivateVault.sol",
+      "contract": "OysBioPrivateVault",
+      "function": "lastPauseOf(address)",
+      "code": [
+        "OysBioPrivateVault.lastPauseOf(address)",
+        "assembly (\"memory-safe\") { until := sload(and(attestor, 0xffffffffffffffffffffffffffffffffffffffff)) }"
+      ],
+      "functionHash": "1a771083cd4f7575",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "One storage word per attestor, at the attestor's own address. _setRules accepts only addresses above 2^64, so it never meets another variable."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioPrivateVault.sol",
+      "contract": "OysBioPrivateVault",
+      "function": "_pay(address,uint256)",
+      "code": [
+        "OysBioPrivateVault._pay(address,uint256)",
+        "assembly (\"memory-safe\") { if iszero(call(0, to, amount, 0, 0, 0, 0)) { mstore(0x00, to) mstore8(0x0b, 0x73) mstore8(0x20, 0xff) if iszero(create(amount, 0x0b, 0x16)) { revert(0, 0) } } }"
+      ],
+      "functionHash": "44c51e4466c2224f",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Pays with the gas of a plain transfer; a receiver who refuses gets the coins by a contract that destroys itself, so one receiver cannot hold up the others. If that fails too, the batch reverts."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioPrivateVault.sol",
+      "contract": "OysBioPrivateVault",
+      "function": "_pause(bytes)",
+      "code": [
+        "OysBioPrivateVault._pause(bytes)",
+        "assembly (\"memory-safe\") { sstore(who, until) }"
+      ],
+      "functionHash": "91cf5dc853a4c9df",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "One storage word per attestor, at the attestor's own address. _setRules accepts only addresses above 2^64, so it never meets another variable."
+    },
+    {
+      "check": "cyclomatic-complexity",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioPrivateVault.sol",
+      "contract": "OysBioPrivateVault",
+      "function": "_batch(bytes)",
+      "code": [
+        "OysBioPrivateVault._batch(bytes)"
+      ],
+      "functionHash": "3c5842dce98248bc",
+      "contractHash": "",
+      "verdict": "style",
+      "reason": "Most branches are checks that revert, in a fixed order. Splitting the function would spread one decision over several places."
+    },
+    {
+      "check": "divide-before-multiply",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioPrivateVaultV2.sol",
+      "contract": "OysBioPrivateVaultV2",
+      "function": "_flow(uint256)",
+      "code": [
+        "OysBioPrivateVaultV2._flow(uint256)",
+        "half = limit / 2",
+        "uint256 drained = (half * time) / 1 days"
+      ],
+      "functionHash": "572fddde2f46cb51",
+      "contractHash": "550ce98911e67e99",
+      "verdict": "intended",
+      "reason": "half is rounded down by at most 1 wei, so the limit drains at most that much slower. The error is on the safe side."
+    },
+    {
+      "check": "divide-before-multiply",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioPrivateVaultV2.sol",
+      "contract": "OysBioPrivateVaultV2",
+      "function": "_flow(uint256)",
+      "code": [
+        "OysBioPrivateVaultV2._flow(uint256)",
+        "uint256 limit = (held / 100) * _rules.percent"
+      ],
+      "functionHash": "572fddde2f46cb51",
+      "contractHash": "550ce98911e67e99",
+      "verdict": "intended",
+      "reason": "Loses less than 100 wei of the balance before the percentage; the limit becomes smaller by less than 10,000 wei, never larger."
+    },
+    {
+      "check": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioPrivateVaultV2.sol",
+      "contract": "OysBioPrivateVaultV2",
+      "function": "_batch(bytes)",
+      "code": [
+        "uint256 total"
+      ],
+      "functionHash": "9658098a8451ecbe",
+      "contractHash": "550ce98911e67e99",
+      "verdict": "no-harm",
+      "reason": "A counter or a sum that starts at 0, the default value in Solidity."
+    },
+    {
+      "check": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioPrivateVaultV2.sol",
+      "contract": "OysBioPrivateVaultV2",
+      "function": "_signers(bytes32,bytes,uint256,uint256)",
+      "code": [
+        "uint256 next"
+      ],
+      "functionHash": "b73b083158c19dc1",
+      "contractHash": "550ce98911e67e99",
+      "verdict": "no-harm",
+      "reason": "A counter or a sum that starts at 0, the default value in Solidity."
+    },
+    {
+      "check": "missing-zero-check",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioPrivateVaultV2.sol",
+      "contract": "OysBioPrivateVaultV2",
+      "function": "transferOwnership(address)",
+      "code": [
+        "address newOwner",
+        "pendingOwner = newOwner"
+      ],
+      "functionHash": "8daec3817f304484",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "First of two steps: address(0) takes the offer back, and acceptOwnership can only be called by the named address, never by address(0)."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioPrivateVaultV2.sol",
+      "contract": "OysBioPrivateVaultV2",
+      "function": "receive()",
+      "code": [
+        "OysBioPrivateVaultV2.receive()",
+        "block.timestamp >= _rules.depositsUntil"
+      ],
+      "functionHash": "c4d2fcfd67c582c0",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The limit drains over 24 hours and deposits end on a date. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioPrivateVaultV2.sol",
+      "contract": "OysBioPrivateVaultV2",
+      "function": "outflowRoom()",
+      "code": [
+        "OysBioPrivateVaultV2.outflowRoom()",
+        "uint256 room = half > left ? half - left : 0",
+        "return room < held ? room : held"
+      ],
+      "functionHash": "eb0dfc4ee71b3812",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The limit drains over 24 hours and deposits end on a date. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioPrivateVaultV2.sol",
+      "contract": "OysBioPrivateVaultV2",
+      "function": "_flow(uint256)",
+      "code": [
+        "OysBioPrivateVaultV2._flow(uint256)",
+        "uint256 time = block.timestamp > outflowTime ? block.timestamp - outflowTime : 0",
+        "left = outflow > drained ? outflow - drained : 0"
+      ],
+      "functionHash": "572fddde2f46cb51",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The limit drains over 24 hours and deposits end on a date. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioPrivateVaultV2.sol",
+      "contract": "OysBioPrivateVaultV2",
+      "function": "_batch(bytes)",
+      "code": [
+        "OysBioPrivateVaultV2._batch(bytes)",
+        "left + total > half"
+      ],
+      "functionHash": "9658098a8451ecbe",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The limit drains over 24 hours and deposits end on a date. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioPrivateVaultV2.sol",
+      "contract": "OysBioPrivateVaultV2",
+      "function": "_pause(bytes)",
+      "code": [
+        "OysBioPrivateVaultV2._pause(bytes)",
+        "assembly (\"memory-safe\") { sstore(who, until) }"
+      ],
+      "functionHash": "91cf5dc853a4c9df",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "One storage word per attestor, at the attestor's own address. _setRules accepts only addresses above 2^64, so it never meets another variable."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioPrivateVaultV2.sol",
+      "contract": "OysBioPrivateVaultV2",
+      "function": "_pay(address,uint256)",
+      "code": [
+        "OysBioPrivateVaultV2._pay(address,uint256)",
+        "assembly (\"memory-safe\") { if iszero(call(0, to, amount, 0, 0, 0, 0)) { mstore(0x00, to) mstore8(0x0b, 0x73) mstore8(0x20, 0xff) if iszero(create(amount, 0x0b, 0x16)) { revert(0, 0) } } }"
+      ],
+      "functionHash": "44c51e4466c2224f",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Pays with the gas of a plain transfer; a receiver who refuses gets the coins by a contract that destroys itself, so one receiver cannot hold up the others. If that fails too, the batch reverts."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioPrivateVaultV2.sol",
+      "contract": "OysBioPrivateVaultV2",
+      "function": "lastPauseOf(address)",
+      "code": [
+        "OysBioPrivateVaultV2.lastPauseOf(address)",
+        "assembly (\"memory-safe\") { until := sload(and(attestor, 0xffffffffffffffffffffffffffffffffffffffff)) }"
+      ],
+      "functionHash": "1a771083cd4f7575",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "One storage word per attestor, at the attestor's own address. _setRules accepts only addresses above 2^64, so it never meets another variable."
+    },
+    {
+      "check": "cyclomatic-complexity",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioPrivateVaultV2.sol",
+      "contract": "OysBioPrivateVaultV2",
+      "function": "_batch(bytes)",
+      "code": [
+        "OysBioPrivateVaultV2._batch(bytes)"
+      ],
+      "functionHash": "9658098a8451ecbe",
+      "contractHash": "",
+      "verdict": "style",
+      "reason": "Most branches are checks that revert, in a fixed order. Splitting the function would spread one decision over several places."
+    },
+    {
+      "check": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioQuantumGuard.sol",
+      "contract": "OysBioQuantumGuard",
+      "function": "_checkNoBypass(address)",
+      "code": [
+        "OysBioQuantumGuard._checkNoBypass(address)",
+        "(address[] memory modules,) = IOysBioGuardedSafe(safe).getModulesPaginated(SENTINEL, 1)"
+      ],
+      "functionHash": "c58b700aed2f1c9b",
+      "contractHash": "3c05c0bedb7b4130",
+      "verdict": "intended",
+      "reason": "The second value is the start of the next page. One module on the first page is enough to refuse."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioQuantumGuard.sol",
+      "contract": "OysBioQuantumGuard",
+      "function": "announceRemoval(address,bytes)",
+      "code": [
+        "OysBioQuantumGuard.announceRemoval(address,bytes)",
+        "removalAt[safe] != 0",
+        "last != 0 && block.timestamp < last + removalDelay"
+      ],
+      "functionHash": "371c992f154448cf",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The delay before the guard can be removed is at least one day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioQuantumGuard.sol",
+      "contract": "OysBioQuantumGuard",
+      "function": "_runsWithoutVault(address,bytes,bool)",
+      "code": [
+        "OysBioQuantumGuard._runsWithoutVault(address,bytes,bool)",
+        "removesGuard && readyAt != 0 && block.timestamp >= readyAt"
+      ],
+      "functionHash": "5cb0826dfd306026",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The delay before the guard can be removed is at least one day. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioQuantumVault.sol",
+      "contract": "OysBioQuantumVault",
+      "function": "publicKeyHash(bytes32,bytes32[67])",
+      "code": [
+        "uint256 checksum"
+      ],
+      "functionHash": "e7063142ca61b340",
+      "contractHash": "da7eb4a7a36f0002",
+      "verdict": "no-harm",
+      "reason": "The checksum is a sum that starts at 0, the default value in Solidity."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioQuantumVault.sol",
+      "contract": "OysBioQuantumVault",
+      "function": "execute(address,uint256,bytes,uint256,bytes32,bytes32[67])",
+      "code": [
+        "OysBioQuantumVault.execute(address,uint256,bytes,uint256,bytes32,bytes32[67])",
+        "assembly (\"memory-safe\") { let p := mload(0x40) calldatacopy(p, data.offset, data.length) success := call(gas(), to, value, p, data.length, 0, 0) }"
+      ],
+      "functionHash": "8304cb23f09ecb3b",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Calls without copying what the callee answers, so a huge answer cannot use up the gas. The result is reported in the event."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioQuantumVault.sol",
+      "contract": "OysBioQuantumVault",
+      "function": "_step(bytes32,uint256,uint256,bytes32)",
+      "code": [
+        "OysBioQuantumVault._step(bytes32,uint256,uint256,bytes32)",
+        "assembly (\"memory-safe\") { let p := mload(0x40) mstore(p, s) mstore(add(p, 0x20), or(shl(8, i), j)) mstore(add(p, 0x40), x) r := keccak256(p, 0x60) }"
+      ],
+      "functionHash": "30875afb826b329b",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "One hash step in free memory, written out to save gas; it is the same as keccak256(abi.encode(...))."
+    },
+    {
+      "check": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioQuantumVaultV2.sol",
+      "contract": "OysBioQuantumVaultV2",
+      "function": "publicKeyHash(bytes32,bytes32[67])",
+      "code": [
+        "uint256 checksum"
+      ],
+      "functionHash": "e7063142ca61b340",
+      "contractHash": "e0fae319f901d5ae",
+      "verdict": "no-harm",
+      "reason": "The checksum is a sum that starts at 0, the default value in Solidity."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioQuantumVaultV2.sol",
+      "contract": "OysBioQuantumVaultV2",
+      "function": "_call(address,uint256,bytes,uint256)",
+      "code": [
+        "OysBioQuantumVaultV2._call(address,uint256,bytes,uint256)",
+        "assembly (\"memory-safe\") { let p := mload(0x40) calldatacopy(p, data.offset, data.length) starved := lt(gas(), need) if iszero(starved) { success := call(gas(), to, value, p, data.length, 0, 0) } }"
+      ],
+      "functionHash": "6e4d31d507742810",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Calls without copying what the callee answers, so a huge answer cannot use up the gas. The result is reported in the event."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioQuantumVaultV2.sol",
+      "contract": "OysBioQuantumVaultV2",
+      "function": "_step(bytes32,uint256,uint256,bytes32)",
+      "code": [
+        "OysBioQuantumVaultV2._step(bytes32,uint256,uint256,bytes32)",
+        "assembly (\"memory-safe\") { let p := mload(0x40) mstore(p, s) mstore(add(p, 0x20), or(shl(8, i), j)) mstore(add(p, 0x40), x) r := keccak256(p, 0x60) }"
+      ],
+      "functionHash": "30875afb826b329b",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "One hash step in free memory, written out to save gas; it is the same as keccak256(abi.encode(...))."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_process(uint256)",
+      "code": [
+        "OysBioRelease._process(uint256)",
+        "steps == 0 || left == 0"
+      ],
+      "functionHash": "2e995caeb9017f71",
+      "contractHash": "d8ee2a20aaf9c8b5",
+      "verdict": "no-harm",
+      "reason": "Loop end: no step or no room left. left falls by a minimum of the two values, so it reaches 0 exactly and never passes it."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "fundRewards()",
+      "code": [
+        "OysBioRelease.fundRewards()",
+        "amount == 0"
+      ],
+      "functionHash": "da184db09d423353",
+      "contractHash": "d8ee2a20aaf9c8b5",
+      "verdict": "no-harm",
+      "reason": "A guard against a call that would do nothing. Coins sent to the contract cannot make the amount 0."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "requestExit(uint256,uint256,uint256)",
+      "code": [
+        "OysBioRelease.requestExit(uint256,uint256,uint256)",
+        "amount == 0"
+      ],
+      "functionHash": "bf397e6474ec9dc0",
+      "contractHash": "d8ee2a20aaf9c8b5",
+      "verdict": "no-harm",
+      "reason": "A guard against a call that would do nothing. Coins sent to the contract cannot make the amount 0."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_process(uint256)",
+      "code": [
+        "OysBioRelease._process(uint256)",
+        "amount == r.amount"
+      ],
+      "functionHash": "2e995caeb9017f71",
+      "contractHash": "d8ee2a20aaf9c8b5",
+      "verdict": "no-harm",
+      "reason": "amount is the smaller of the request and the room, so equality means that the request is served in full and the queue moves on."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_take(OysBioRelease.Position,OysBioRelease.Request,uint256)",
+      "code": [
+        "OysBioRelease._take(OysBioRelease.Position,OysBioRelease.Request,uint256)",
+        "waiting[p.kind == Kind.Sale ? 0 : 1] -= amount"
+      ],
+      "functionHash": "af8082c650424480",
+      "contractHash": "d8ee2a20aaf9c8b5",
+      "verdict": "no-harm",
+      "reason": "Compares the kind of a position (a fixed list of three values) to choose which of two sums to reduce. It is not a balance.",
+      "sometimes": true
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_process(uint256)",
+      "code": [
+        "OysBioRelease._process(uint256)",
+        "ok != (brokenSince == 0)"
+      ],
+      "functionHash": "2e995caeb9017f71",
+      "contractHash": "d8ee2a20aaf9c8b5",
+      "verdict": "no-harm",
+      "reason": "Compares two truth values: whether the reserve can be read now, and whether it could at the last look."
+    },
+    {
+      "check": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_room()",
+      "code": [
+        "uint256 cap"
+      ],
+      "functionHash": "fbf6aaa94ff459fc",
+      "contractHash": "d8ee2a20aaf9c8b5",
+      "verdict": "no-harm",
+      "reason": "cap stays 0 on purpose when the reserve cannot be read: then nothing may leave until 30 days have passed."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_nextIndex()",
+      "code": [
+        "OysBioRelease._nextIndex()",
+        "!_listed() || earning == 0 || rewardPool == 0",
+        "due > rewardPool"
+      ],
+      "functionHash": "e34565f7bf0fedff",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Release days, rewards per second and the 30-day rule. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_buy(uint256,uint256,uint256)",
+      "code": [
+        "OysBioRelease._buy(uint256,uint256,uint256)",
+        "p.kind != Kind.Sale && waitingFirst != 0"
+      ],
+      "functionHash": "98a487692f5dca53",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Release days, rewards per second and the 30-day rule. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "payStaked(uint256,address,uint256)",
+      "code": [
+        "OysBioRelease.payStaked(uint256,address,uint256)",
+        "amount > can"
+      ],
+      "functionHash": "21d23b68b6a6ef1b",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Release days, rewards per second and the 30-day rule. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "requestExit(uint256,uint256,uint256)",
+      "code": [
+        "OysBioRelease.requestExit(uint256,uint256,uint256)",
+        "amount == type(uint256).max",
+        "amount == 0",
+        "amount > can",
+        "amount < MIN_REQUEST && (amount != can || p.queued != 0)"
+      ],
+      "functionHash": "bf397e6474ec9dc0",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Release days, rewards per second and the 30-day rule. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_process(uint256)",
+      "code": [
+        "OysBioRelease._process(uint256)",
+        "ok != (brokenSince == 0)"
+      ],
+      "functionHash": "2e995caeb9017f71",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Release days, rewards per second and the 30-day rule. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "open(uint64)",
+      "code": [
+        "OysBioRelease.open(uint64)",
+        "listingAt_ < block.timestamp || listingAt_ > block.timestamp + MAX_LISTING_DELAY"
+      ],
+      "functionHash": "a0a826937b983d60",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Release days, rewards per second and the 30-day rule. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_listed()",
+      "code": [
+        "OysBioRelease._listed()",
+        "return listingAt != 0 && block.timestamp >= listingAt"
+      ],
+      "functionHash": "3e9509dbe1fdf664",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Release days, rewards per second and the 30-day rule. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_room()",
+      "code": [
+        "OysBioRelease._room()",
+        "brokenSince != 0 && block.timestamp >= brokenSince + BROKEN_DOLLAR_DELAY"
+      ],
+      "functionHash": "fbf6aaa94ff459fc",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Release days, rewards per second and the 30-day rule. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_released(OysBioRelease.Position)",
+      "code": [
+        "OysBioRelease._released(OysBioRelease.Position)",
+        "d < p.startDay",
+        "d >= p.parts"
+      ],
+      "functionHash": "59098ef7da4d89d2",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Release days, rewards per second and the 30-day rule. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_release(uint256,OysBioRelease.Request,uint256)",
+      "code": [
+        "OysBioRelease._release(uint256,OysBioRelease.Request,uint256)",
+        "assembly (\"memory-safe\") { ok := call(PUSH_GAS, owner, amount, 0, 0, 0, 0) }"
+      ],
+      "functionHash": "1faeaff195757378",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Pays with a fixed amount of gas and without copying the answer. A refused payment is credited to the owner (owed)."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_take(OysBioRelease.Position,OysBioRelease.Request,uint256)",
+      "code": [
+        "OysBioRelease._take(OysBioRelease.Position,OysBioRelease.Request,uint256)",
+        "earning -= amount"
+      ],
+      "functionHash": "af8082c650424480",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Every purchase or grant is booked in full before the next one. The caller chooses the length of the list and pays the gas."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "grant(uint256,OysBioRelease.Grant[])",
+      "code": [
+        "OysBioRelease.grant(uint256,OysBioRelease.Grant[])",
+        "earning += g.amount"
+      ],
+      "functionHash": "43dda6c30867a165",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Every purchase or grant is booked in full before the next one. The caller chooses the length of the list and pays the gas."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_setAsk(uint256,OysBioRelease.Request,OysBioRelease.Position,uint256)",
+      "code": [
+        "OysBioRelease._setAsk(uint256,OysBioRelease.Request,OysBioRelease.Position,uint256)",
+        "waitingFirst += r.amount"
+      ],
+      "functionHash": "f744d5ae87eee838",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Every purchase or grant is booked in full before the next one. The caller chooses the length of the list and pays the gas."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_settle(OysBioRelease.Position)",
+      "code": [
+        "OysBioRelease._settle(OysBioRelease.Position)",
+        "rewardsPaid += r"
+      ],
+      "functionHash": "ad096bb1791ced58",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Every purchase or grant is booked in full before the next one. The caller chooses the length of the list and pays the gas."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_settle(OysBioRelease.Position)",
+      "code": [
+        "OysBioRelease._settle(OysBioRelease.Position)",
+        "earning += r"
+      ],
+      "functionHash": "ad096bb1791ced58",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Every purchase or grant is booked in full before the next one. The caller chooses the length of the list and pays the gas."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_take(OysBioRelease.Position,OysBioRelease.Request,uint256)",
+      "code": [
+        "OysBioRelease._take(OysBioRelease.Position,OysBioRelease.Request,uint256)",
+        "waitingFirst -= amount"
+      ],
+      "functionHash": "af8082c650424480",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Every purchase or grant is booked in full before the next one. The caller chooses the length of the list and pays the gas."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_setAsk(uint256,OysBioRelease.Request,OysBioRelease.Position,uint256)",
+      "code": [
+        "OysBioRelease._setAsk(uint256,OysBioRelease.Request,OysBioRelease.Position,uint256)",
+        "waitingFirst -= r.amount"
+      ],
+      "functionHash": "f744d5ae87eee838",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Every purchase or grant is booked in full before the next one. The caller chooses the length of the list and pays the gas."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "withdrawOwed(address)",
+      "code": [
+        "OysBioRelease.withdrawOwed(address)",
+        "(bool ok,) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "74217abef6b95716",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "missing-zero-check",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioShieldedAnchor.sol",
+      "contract": "OysBioShieldedAnchor",
+      "function": "constructor(address,address,address,address[],uint256,uint64,bytes32,bytes)",
+      "code": [
+        "address owner_",
+        "owner = owner_"
+      ],
+      "functionHash": "0692e25b189a658e",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "address(0) means that nobody can change the list of signers; the comment of the constructor says so, and setSigners refuses then."
+    },
+    {
+      "check": "missing-zero-check",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioShieldedAnchor.sol",
+      "contract": "OysBioShieldedAnchor",
+      "function": "transferOwnership(address)",
+      "code": [
+        "address newOwner",
+        "pendingOwner = newOwner"
+      ],
+      "functionHash": "d4526bd7cb62e185",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "First of two steps: address(0) takes the offer back, and acceptOwnership can only be called by the named address, never by address(0)."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioShieldedAnchor.sol",
+      "contract": "OysBioShieldedAnchor",
+      "function": "_check(bytes32,bytes,address[],uint256)",
+      "code": [
+        "OysBioShieldedAnchor._check(bytes32,bytes,address[],uint256)",
+        "assembly { let p := add(add(signatures, 32), mul(i, 65)) r := mload(p) s := mload(add(p, 32)) v := byte(0, mload(add(p, 64))) }"
+      ],
+      "functionHash": "1a142b7b7cf75e65",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Reads r, s and v of a signature from memory. The length is checked before the loop."
+    },
+    {
+      "check": "arbitrary-send-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioSwapBridge.sol",
+      "contract": "OysBioSwapBridge",
+      "function": "_refund()",
+      "code": [
+        "OysBioSwapBridge._refund()",
+        "(bool ok, ) = payable(msg.sender).call{value: left}(\"\")"
+      ],
+      "functionHash": "81be19648868893a",
+      "contractHash": "73e81a5d7f00a481",
+      "verdict": "no-harm",
+      "reason": "Pays back to the caller what is left of the caller's own msg.value. Between calls the contract holds no coins: receive() refuses transfers outside a running swapAndBridge, which is nonReentrant. Coins forced in by a self-destructing contract would go to the next caller; they belong to nobody."
+    },
+    {
+      "check": "reentrancy-balance",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioSwapBridge.sol",
+      "contract": "OysBioSwapBridge",
+      "function": "_swapIn(address,uint256,uint256,address[],uint256)",
+      "code": [
+        "OysBioSwapBridge._swapIn(address,uint256,uint256,address[],uint256)",
+        "router.swapExactETHForTokensSupportingFeeOnTransferTokens{value: amountIn}(minBridged, path, address(this), deadline)",
+        "uint256 before = bridgedToken.balanceOf(address(this))",
+        "require(bridged >= minBridged, \"OysBioSwapBridge: below the minimum\")"
+      ],
+      "functionHash": "bd0fa464e468988e",
+      "contractHash": "73e81a5d7f00a481",
+      "verdict": "intended",
+      "reason": "The balance is read before and after the swap to measure what really arrived (tokens may take a fee on transfer). swapAndBridge, the only caller, is nonReentrant, and a token that lies about its balance hurts only the caller who chose that path."
+    },
+    {
+      "check": "reentrancy-balance",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioSwapBridge.sol",
+      "contract": "OysBioSwapBridge",
+      "function": "_swapIn(address,uint256,uint256,address[],uint256)",
+      "code": [
+        "OysBioSwapBridge._swapIn(address,uint256,uint256,address[],uint256)",
+        "router.swapExactTokensForTokensSupportingFeeOnTransferTokens(received, minBridged, path, address(this), deadline)",
+        "uint256 before = bridgedToken.balanceOf(address(this))",
+        "require(bridged >= minBridged, \"OysBioSwapBridge: below the minimum\")"
+      ],
+      "functionHash": "bd0fa464e468988e",
+      "contractHash": "73e81a5d7f00a481",
+      "verdict": "intended",
+      "reason": "The balance is read before and after the swap to measure what really arrived (tokens may take a fee on transfer). swapAndBridge, the only caller, is nonReentrant, and a token that lies about its balance hurts only the caller who chose that path."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioSwapBridge.sol",
+      "contract": "OysBioSwapBridge",
+      "function": "_bridge(uint32,bytes32,uint256,uint256)",
+      "code": [
+        "OysBioSwapBridge._bridge(uint32,bytes32,uint256,uint256)",
+        "require( q.length == 3 && q[0].token == address(0) && q[1].token == address(warp) && q[1].amount == bridged && q[2].amount == 0, \"OysBioSwapBridge: route charges a token fee\" )"
+      ],
+      "functionHash": "42071bbd72416164",
+      "contractHash": "73e81a5d7f00a481",
+      "verdict": "no-harm",
+      "reason": "The quote of the route must charge nothing on top of the amount sent; any other answer is refused and the whole call reverts, so the caller keeps everything. It compares a quote, not a balance."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioSwapBridge.sol",
+      "contract": "OysBioSwapBridge",
+      "function": "_refund()",
+      "code": [
+        "OysBioSwapBridge._refund()",
+        "(bool ok, ) = payable(msg.sender).call{value: left}(\"\")"
+      ],
+      "functionHash": "81be19648868893a",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "naming-convention",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioSwapBridge.sol",
+      "contract": "IOysBioDexRouter",
+      "function": "WETH()",
+      "code": [
+        "IOysBioDexRouter.WETH()"
+      ],
+      "functionHash": "620d4da1271a3502",
+      "contractHash": "",
+      "verdict": "style",
+      "reason": "The name is fixed by the interface it belongs to (Uniswap V2 router, EIP-712 / ERC-2612, privacy pool)."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioValidatorStaking.sol",
+      "contract": "OysBioValidatorStaking",
+      "function": "claim()",
+      "code": [
+        "OysBioValidatorStaking.claim()",
+        "paid == 0"
+      ],
+      "functionHash": "976962bd3b805a3a",
+      "contractHash": "fb1936eedf4d5cbf",
+      "verdict": "no-harm",
+      "reason": "The payment is the smaller of the reward owed and the pool; 0 means that the pool is empty. More coins only refill the pool."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioValidatorStaking.sol",
+      "contract": "OysBioValidatorStaking",
+      "function": "requestExit()",
+      "code": [
+        "OysBioValidatorStaking.requestExit()",
+        "v.status != Status.Pending && block.timestamp < v.lockUntil"
+      ],
+      "functionHash": "7defcd9cb360f42d",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioValidatorStaking.sol",
+      "contract": "OysBioValidatorStaking",
+      "function": "withdraw()",
+      "code": [
+        "OysBioValidatorStaking.withdraw()",
+        "block.timestamp < v.unlockAt"
+      ],
+      "functionHash": "ff2f2b09faa50303",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioValidatorStaking.sol",
+      "contract": "OysBioValidatorStaking",
+      "function": "relock(uint256)",
+      "code": [
+        "OysBioValidatorStaking.relock(uint256)",
+        "until < v.lockUntil"
+      ],
+      "functionHash": "1c8b6e0252765eaa",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioValidatorStaking.sol",
+      "contract": "OysBioValidatorStaking",
+      "function": "slash(address,uint256,string)",
+      "code": [
+        "OysBioValidatorStaking.slash(address,uint256,string)",
+        "_slashWindowStart[operator] == 0 || block.timestamp >= _slashWindowStart[operator] + SLASH_WINDOW"
+      ],
+      "functionHash": "f24783d5fa1ba090",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioValidatorStaking.sol",
+      "contract": "OysBioValidatorStaking",
+      "function": "_rewarded(uint256)",
+      "code": [
+        "OysBioValidatorStaking._rewarded(uint256)",
+        "return stake < rewardCap ? stake : rewardCap"
+      ],
+      "functionHash": "9fcedf3f2632507b",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioValidatorStaking.sol",
+      "contract": "OysBioValidatorStaking",
+      "function": "_accrued(OysBioValidatorStaking.Validator)",
+      "code": [
+        "OysBioValidatorStaking._accrued(OysBioValidatorStaking.Validator)",
+        "v.status != Status.Active || block.timestamp <= v.lastAccrual"
+      ],
+      "functionHash": "26f16d9490277fe3",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioValidatorStaking.sol",
+      "contract": "OysBioValidatorStaking",
+      "function": "withdrawRewardPool(address,uint256)",
+      "code": [
+        "OysBioValidatorStaking.withdrawRewardPool(address,uint256)",
+        "amount > free",
+        "uint256 free = pool > reserved ? pool - reserved : 0"
+      ],
+      "functionHash": "5c07d4646f9f2282",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "cyclomatic-complexity",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioValidatorStaking.sol",
+      "contract": "OysBioValidatorStaking",
+      "function": "constructor(address,address,address,address,uint256,uint256,uint256,uint256,uint256[],uint256[])",
+      "code": [
+        "OysBioValidatorStaking.constructor(address,address,address,address,uint256,uint256,uint256,uint256,uint256[],uint256[])"
+      ],
+      "functionHash": "00391b7798ddb439",
+      "contractHash": "",
+      "verdict": "style",
+      "reason": "One check per setting, one after the other."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioValidatorStaking.sol",
+      "contract": "OysBioValidatorStaking",
+      "function": "_send(address,uint256)",
+      "code": [
+        "OysBioValidatorStaking._send(address,uint256)",
+        "(bool ok,) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "602fcf5fb53c7ab7",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioVesting.sol",
+      "contract": "OysBioVesting",
+      "function": "release()",
+      "code": [
+        "OysBioVesting.release()",
+        "amount == 0"
+      ],
+      "functionHash": "328d59d71e309f65",
+      "contractHash": "447d9d8731c0696c",
+      "verdict": "no-harm",
+      "reason": "A guard against paying nothing. Coins sent to the contract join the same schedule, so they can only make the amount larger; nobody can hold it at 0 when a date has passed."
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioVesting.sol",
+      "contract": "OysBioVesting",
+      "function": "release()",
+      "code": [
+        "OysBioVesting.release()",
+        "(bool ok, ) = to.call{value: amount}(\"\")",
+        "emit Released(to, amount, released)"
+      ],
+      "functionHash": "328d59d71e309f65",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Only the order of log entries could change: the amounts are booked before the coins leave, so a call back in pays nothing twice."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioVesting.sol",
+      "contract": "OysBioVesting",
+      "function": "releasesDue(uint256)",
+      "code": [
+        "OysBioVesting.releasesDue(uint256)",
+        "_releaseTimes[mid] <= time"
+      ],
+      "functionHash": "39dcca6dfa243a05",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The release dates are days and months apart. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioVesting.sol",
+      "contract": "OysBioVesting",
+      "function": "release()",
+      "code": [
+        "OysBioVesting.release()",
+        "(bool ok, ) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "328d59d71e309f65",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "immutable-states",
+      "impact": "Optimization",
+      "confidence": "High",
+      "file": "src/OysBioVesting.sol",
+      "contract": "OysBioVesting",
+      "function": "",
+      "code": [
+        "address public beneficiary"
+      ],
+      "functionHash": "",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Kept in storage on purpose: a genesis block can create these contracts by writing their storage, which is not possible with immutable values. No function changes them."
+    },
+    {
+      "check": "reentrancy-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioWoysUnwrapper.sol",
+      "contract": "OysBioWoysUnwrapper",
+      "function": "unwrap(uint256,address)",
+      "code": [
+        "OysBioWoysUnwrapper.unwrap(uint256,address)",
+        "woys.transferFrom(msg.sender, address(this), amount)",
+        "woys.withdraw(amount)",
+        "(bool ok,) = payable(to).call{value: amount}(\"\")",
+        "(bool ok,) = payable(to).call{value: amount}(\"\")",
+        "busy = false"
+      ],
+      "functionHash": "5d5fbff9653970bc",
+      "contractHash": "181e4b46e3323dc5",
+      "verdict": "no-harm",
+      "reason": "The state after the call is the lock itself (busy), set before the first external call; a call back into unwrap reverts with Busy. The contract holds nothing between calls."
+    },
+    {
+      "check": "unchecked-transfer",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioWoysUnwrapper.sol",
+      "contract": "OysBioWoysUnwrapper",
+      "function": "unwrap(uint256,address)",
+      "code": [
+        "OysBioWoysUnwrapper.unwrap(uint256,address)",
+        "woys.transferFrom(msg.sender, address(this), amount)"
+      ],
+      "functionHash": "5d5fbff9653970bc",
+      "contractHash": "181e4b46e3323dc5",
+      "verdict": "no-harm",
+      "reason": "woys is fixed at creation to the wrapped coin (WETH9 code): its transferFrom returns true or reverts. Without the tokens the next line, withdraw, would revert as well."
+    },
+    {
+      "check": "reentrancy-events",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioWoysUnwrapper.sol",
+      "contract": "OysBioWoysUnwrapper",
+      "function": "unwrap(uint256,address)",
+      "code": [
+        "OysBioWoysUnwrapper.unwrap(uint256,address)",
+        "woys.transferFrom(msg.sender, address(this), amount)",
+        "woys.withdraw(amount)",
+        "(bool ok,) = payable(to).call{value: amount}(\"\")",
+        "(bool ok,) = payable(to).call{value: amount}(\"\")",
+        "emit Unwrapped(msg.sender, to, amount)"
+      ],
+      "functionHash": "5d5fbff9653970bc",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Only the order of log entries is concerned; a call back into the function is refused by its lock."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioWoysUnwrapper.sol",
+      "contract": "OysBioWoysUnwrapper",
+      "function": "unwrap(uint256,address)",
+      "code": [
+        "OysBioWoysUnwrapper.unwrap(uint256,address)",
+        "(bool ok,) = payable(to).call{value: amount}(\"\")"
+      ],
+      "functionHash": "5d5fbff9653970bc",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/studio/OysBioStudioNFT.sol",
+      "contract": "OysBioStudioNFT",
+      "function": "_nextId()",
+      "code": [
+        "OysBioStudioNFT._nextId()",
+        "tokenId = ++totalMinted"
+      ],
+      "functionHash": "6027fe2745af10cf",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "One new token number per token. A batch has at most 500 (MAX_PER_TX), and the owner of the collection pays the gas."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/studio/OysBioStudioNFT.sol",
+      "contract": "OysBioStudioNFT",
+      "function": "_nextId()",
+      "code": [
+        "OysBioStudioNFT._nextId()",
+        "tokenId = ++totalMinted"
+      ],
+      "functionHash": "6027fe2745af10cf",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "One new token number per token. A batch has at most 500 (MAX_PER_TX), and the owner of the collection pays the gas."
+    }
+  ]
+}

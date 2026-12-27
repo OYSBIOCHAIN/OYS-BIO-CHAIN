@@ -218,7 +218,8 @@ contract OysBioHolderStaking is ReentrancyGuard {
 
     /// @notice Most rewards a year can cost with the cap full at the highest open rate.
     function maxYearlyRewards() external view returns (uint256 m) {
-        for (uint256 i; i < _plans.length; ++i) if (_plans[i].open && _plans[i].aprBps > m) m = _plans[i].aprBps;
+        uint256 n = _plans.length;
+        for (uint256 i; i < n; ++i) if (_plans[i].open && _plans[i].aprBps > m) m = _plans[i].aprBps;
         m = (maxTotalStaked * m) / 10_000;
     }
 

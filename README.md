@@ -118,7 +118,7 @@ the existing validators: see [release/README.md](release/README.md).
 | WOYS (wrapped OYS) | [`0x1D67eE9FAbD68cC2a9968073f8c2544cDe8A3643`](https://explorer.oys.bio/address/0x1D67eE9FAbD68cC2a9968073f8c2544cDe8A3643) |
 | OysBio DeFi router | [`0xEe7d7d1f9e854e1ac15B91ace9D2813668F58a97`](https://explorer.oys.bio/address/0xEe7d7d1f9e854e1ac15B91ace9D2813668F58a97) |
 | OysBio DeFi factory | [`0x3ED545A930D65BA843368Bbf74C6e39Ab4BCdF6D`](https://explorer.oys.bio/address/0x3ED545A930D65BA843368Bbf74C6e39Ab4BCdF6D) |
-| NFT market (version 2) | [`0xb4d4b09F4D6A5c9b02649605d50766eC9d4eB8cc`](https://explorer.oys.bio/address/0xb4d4b09F4D6A5c9b02649605d50766eC9d4eB8cc) |
+| NFT market (version 3) | [`0x187716Bb743fBF184D88efE7f635Ed627b45F24E`](https://explorer.oys.bio/address/0x187716Bb743fBF184D88efE7f635Ed627b45F24E) |
 | Multi-Send V2 | [`0x7A0df6218244f87cB6aBF2ad30a1d061e9AFb0C0`](https://explorer.oys.bio/address/0x7A0df6218244f87cB6aBF2ad30a1d061e9AFb0C0) |
 | Safe proxy factory (Safe 1.4.1) | [`0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67`](https://explorer.oys.bio/address/0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67) |
 | Private transfers: vault of the optional trial | [`0x1a0F22d8BF6542006d4011925B016489992d2817`](https://explorer.oys.bio/address/0x1a0F22d8BF6542006d4011925B016489992d2817) |
@@ -182,7 +182,7 @@ seal key of a new Mainnet validator, and release 1.6.3 fixes in the pool, the sy
 
 ## Security
 
-Every change goes through an internal security review (revision 12.31 of 27 December 2026; a summary is on
+Every change goes through an internal security review (revision 12.34 of 27 December 2026; a summary is on
 [oys.bio/security](https://oys.bio/security)). It is not an external audit. An external review of the
 consensus patches, the EVM extension, the vesting contract, and the release contract with its price reserve is
 required before Network Launch. OysBio DeFi (the

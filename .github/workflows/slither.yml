@@ -1,0 +1,35 @@
+name: Slither
+
+# Static analysis of every contract in contracts/src. The job fails on a result that has no entry in
+# contracts/slither/triage.json, and on an entry that no longer has a result. See contracts/SLITHER.md.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: slither-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  slither:
+    name: Slither (every contract, every detector)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Slither (every package pinned by hash)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/slither"
+          "$RUNNER_TEMP/slither/bin/pip" install --quiet --disable-pip-version-check --only-binary :all: --require-hashes -r contracts/slither/requirements.txt
+          echo "$RUNNER_TEMP/slither/bin" >> "$GITHUB_PATH"
+      - name: Every result has a reason
+        run: python3 contracts/slither/run.py
+      - name: The check fails when it has to
+        run: python3 contracts/slither/run.py --self-test
