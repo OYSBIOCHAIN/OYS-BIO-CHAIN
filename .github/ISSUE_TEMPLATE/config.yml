@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Apply as a validator
+    url: https://github.com/OYSBIOCHAIN/OYS-BIO-VALIDATORS
+    about: Applications have their own repository, with a guide and an example. A normal node is free and needs no application.
   - name: Report a security vulnerability by email
     url: https://oys.bio/security
     about: Email security@oys.bio (the address is on this page). Report security issues privately, never in a public issue.
