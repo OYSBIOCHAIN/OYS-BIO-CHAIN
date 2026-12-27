@@ -879,6 +879,70 @@
       "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
     },
     {
+      "check": "missing-zero-check",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioHealthPool.sol",
+      "contract": "OysBioHealthPool",
+      "function": "proposeAdmin(address)",
+      "code": [
+        "address a",
+        "pendingAdmin = a"
+      ],
+      "functionHash": "63d6d8845922557e",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "First of two steps: address(0) takes a proposal back, and acceptAdmin can only be called by the named address, never by address(0)."
+    },
+    {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioHealthPool.sol",
+      "contract": "OysBioHealthPool",
+      "function": "_read(address,bytes4)",
+      "code": [
+        "OysBioHealthPool._read(address,bytes4)",
+        "assembly (\"memory-safe\") { mstore(0, getter) ok := staticcall(READ_GAS, source, 0, 4, 0, 32) ok := and(ok, eq(returndatasize(), 32)) if ok { total := mload(0) } }"
+      ],
+      "functionHash": "386063aad7b64025",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Reads one number from a staking contract with a static call: limited gas, one word copied, any other length of answer is refused."
+    },
+    {
+      "check": "costly-loop",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/OysBioHealthPool.sol",
+      "contract": "OysBioHealthPool",
+      "function": "_addSource(OysBioHealthPool.NewSource)",
+      "code": [
+        "OysBioHealthPool._addSource(OysBioHealthPool.NewSource)",
+        "limitsGiven += n.limit"
+      ],
+      "functionHash": "5830e9ba9d3ac857",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Only the constructor calls this in a loop, over the short list of sources given at creation."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioHealthPool.sol",
+      "contract": "OysBioHealthPool",
+      "function": "payout(address,uint256,bytes32,string)",
+      "code": [
+        "OysBioHealthPool.payout(address,uint256,bytes32,string)",
+        "(bool ok,) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "0aebaa2fb714e18d",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
       "check": "incorrect-equality",
       "impact": "Medium",
       "confidence": "High",

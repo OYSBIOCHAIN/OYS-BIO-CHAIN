@@ -52,7 +52,7 @@ cp node.env.example node.env       # ROLE, NAT and peers; see the comments in th
 
 Windows: `Copy-Item node.env.example node.env`, then `.\oysbio-node.ps1 init`, `.\oysbio-node.ps1 start`, `.\oysbio-node.ps1 info`.
 
-The node connects to the seed nodes in `network/peers.txt` and to `EXTRA_PEERS`. To start from a recent block instead of genesis, import a chain snapshot first: `./oysbio-node.sh import <file>` (see Seed nodes and snapshots on docs.oys.bio).
+The node connects to the seed nodes in `network/peers.txt` and to `EXTRA_PEERS`. While no public seed node is listed there, it shows `peers: 0`: it holds the chain up to the snapshot you import and gets new blocks once it has a peer. To start from a recent block instead of genesis, import a chain snapshot first: `./oysbio-node.sh import <file>` (see Seed nodes and snapshots on docs.oys.bio).
 
 | Command | What it does |
 | --- | --- |
@@ -79,7 +79,7 @@ For an RPC node set `ROLE=rpc`, keep `HTTP_ADDR=127.0.0.1` and put nginx or Cadd
 
 ## 3. Validators
 
-Validators are authorized partners; the current validators vote a new one in. Read **Run a validator** and **Sentry architecture** on docs.oys.bio before you start: the validator machine never opens HTTP RPC, accepts peers only from its sentries and the other validators, and runs one key on one server only. `init --validator` also makes the seal key of the hybrid validator seal (`data/pqseal.key`, never shared) and its public key `data/pqseal.pub.json`, which you send to OysBio with the address and the enode; `start` loads the seal key by itself.
+Validators are authorized partners; the current validators vote a new one in. The rules and the application are on https://github.com/OYSBIOCHAIN/OYS-BIO-VALIDATORS. Read **Run a validator** and **Sentry architecture** on docs.oys.bio before you start: the validator machine never opens HTTP RPC, accepts peers only from its sentries and the other validators, and runs one key on one server only. `init --validator` also makes the seal key of the hybrid validator seal (`data/pqseal.key`, never shared) and its public key `data/pqseal.pub.json`, which you send to OysBio with the address and the enode; `start` loads the seal key by itself.
 
 ## 4. Upgrades
 
@@ -89,9 +89,14 @@ Every node must run a release that knows each network upgrade before its block. 
 | --- | --- | --- |
 | OysBio EVM extension (`PUSH0`, `MCOPY`, `TLOAD`, `TSTORE`) | block 57,000 | block 147,100 |
 | Fee vault (every gas fee to the fee vault contract, nothing burned) | block __FEEVAULT_MAINNET__ | block __FEEVAULT_TESTNET__ |
+| Hybrid validator seal (ML-DSA-44 next to secp256k1) | block 457,750 | block 555,000 |
+| Allocation change (one block, the total supply stays the same) | block 520,000 | block 612,800 |
+| Private vault of the Testnet | none | block 642,000 |
+| Hybrid finality (blocks go on becoming safe while a validator is away) | block 730,000 | block 810,000 |
+| Hybrid accounts, optional (transaction type `0x50`) | block 840,000 | block 920,000 |
 
 To upgrade, stop the node, replace `bin/`, `oysbio-node.*` and `network/` with the new package, and start again. The data folder stays.
 
 ## Licence and source
 
-`oysbio` is go-ethereum v1.13.15 with the OysBio changes: the Clique fallback rule, the BFT safe block with validator locks, security backports, the EVM extension and the fee vault. It is free software under the **GNU GPL v3** (the program) and the **GNU LGPL v3** (the libraries); see `COPYING` and `COPYING.LESSER`. The complete source of this release is `oysbio-source-__VERSION__.tar.gz` on https://docs.oys.bio/downloads (commit `__COMMIT__`), and `source/BUILD.md` rebuilds these binaries byte for byte. This software comes with **no warranty**.
+`oysbio` is go-ethereum v1.13.15 with the OysBio changes: the Clique fallback rule, the BFT safe block with validator locks, security backports, the EVM extension, the fee vault, the hybrid validator seal, hybrid finality and hybrid accounts. It is free software under the **GNU GPL v3** (the program) and the **GNU LGPL v3** (the libraries); see `COPYING` and `COPYING.LESSER`. The complete source of this release is `oysbio-source-__VERSION__.tar.gz` on https://docs.oys.bio/downloads (commit `__COMMIT__`), and `source/BUILD.md` rebuilds these binaries byte for byte. This software comes with **no warranty**.

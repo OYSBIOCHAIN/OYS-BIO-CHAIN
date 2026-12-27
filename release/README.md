@@ -2,8 +2,8 @@
 
 This folder builds the node package that operators download, one package per network:
 `oysbio-node-<version>-testnet` and `oysbio-node-<version>-mainnet`. Anyone can run a full node or an RPC node with
-it; approved partners can become validators (a new validator joins when more than half of the existing validators
-vote it in).
+it, free and without an application; approved partners can become validators (a new validator joins when more than half
+of the existing validators vote it in).
 
 | Path | Content |
 | --- | --- |
@@ -11,7 +11,7 @@ vote it in).
 | `build-release.ps1` | Builds the binaries for five platforms, fills in the README, copies the genesis, peers, patches and licences, then writes `SHA256SUMS`, the archives and the signature |
 | `allowed_signers` | The public release key in OpenSSH format, used to check the signature of every package |
 | `make-tar.cjs` | Writes `.tar.gz` archives with Unix file modes from Windows |
-| `networks/<network>/` | Per network: `peers.txt` (public node addresses) and `release.json` (public RPC and explorer URLs) |
+| `networks/<network>/` | Per network: `peers.txt` (public seed nodes; none is listed yet, see below) and `release.json` (public RPC and explorer URLs) |
 
 | Network | Chain ID | Coin | P2P | RPC HTTP / WS | Service |
 | --- | --- | --- | --- | --- | --- |
@@ -19,6 +19,9 @@ vote it in).
 | mainnet | 69797 | OYS | 30303 | 8545 / 8546 | `oysbio-node-mainnet` |
 
 Ports, folders and service names differ, so one machine can run both networks.
+
+**No public seed node yet.** While `peers.txt` is empty, a node outside the OysBio servers finds no peers. Start it from a daily
+[snapshot](https://docs.oys.bio/snapshots): it checks every block up to there, and gets new blocks once it has a peer.
 
 ## Building a package
 
@@ -50,6 +53,10 @@ ssh-keygen -Y verify -f allowed_signers -I release@oysbio -n file -s oysbio-node
 
 ## Becoming a validator
 
+The rules, the full guide and the application form are in
+[OYS-BIO-VALIDATORS](https://github.com/OYSBIOCHAIN/OYS-BIO-VALIDATORS); the same in short is on
+[oys.bio/validator-application](https://oys.bio/validator-application). Applications are for the Testnet today. The technical steps:
+
 1. Download the package of the right network (practise on the Testnet first), run
    `oysbio-node.sh init --validator` (it makes the validator key and the seal key of the hybrid seal), start the node,
    let it sync, and send the validator address, the enode and `data/pqseal.pub.json` to OysBio. The keys are created on your own server and never leave it.
@@ -63,9 +70,10 @@ A validator leaves the same way, with `vote remove 0x<address>`.
 
 ## Current release
 
-Both networks run release 1.6.3 (Linux amd64 binary sha256
-`f4d27e8d8eb295bc227c3f8e2fe7b65f27f477db69e0cc0dac80ea0772ac8eb3`): fixes in the transaction pool, the sync and the RPC
-interface, with no change to the chain rules ([notes](notes/1.6.3.md)). 1.6.2 added the hybrid seal key of a new Mainnet
+Both networks run release 1.6.5 (Linux amd64 binary sha256
+`743b35d10a1afe403e2d656f7ac68ebe94f537b5d420cc3266b73ab84eaafe84`): a stricter validator lock for hybrid finality and a
+stricter `eth_estimateGas` for hybrid transactions, with no change to the chain rules ([notes](notes/1.6.5.md)). 1.6.3 brought
+fixes in the transaction pool, the sync and the RPC interface ([notes](notes/1.6.3.md)). 1.6.2 added the hybrid seal key of a new Mainnet
 validator ([notes](notes/1.6.2.md)) to 1.6.1, which brings hybrid accounts from Mainnet block 840,000 and Testnet block
 920,000 ([notes](notes/1.6.1.md)); on the Testnet, 1.6.1 and 1.6.2 follow the same chain. 1.5.2 set the minimum
 priority fee of every node to 1 gwei and keeps validators without peer discovery ([notes](notes/1.5.2.md)); 1.5.1 repaired the
@@ -74,10 +82,10 @@ validator lock ([notes](notes/1.5.1.md)). Hybrid finality runs from Mainnet bloc
 vault of the Testnet from block 642,000, the one-time allocation change at Mainnet block
 520,000 and Testnet block 612,800, the hybrid validator seal (ML-DSA-44 next to secp256k1) from Mainnet block 457,750 and
 Testnet block 555,000 with the validators' public keys, and sends new blocks to every peer at once. Every node needs
-1.6.2 or later on the Mainnet and 1.6.1 or later on the Testnet; 1.6.3 is recommended on both.
+1.6.2 or later on the Mainnet and 1.6.1 or later on the Testnet; 1.6.5 is recommended on both.
 The source is
-published with each release as `oysbio-source-<version>.tar.gz` and rebuilds byte for byte with the command in the package's `source/BUILD.md`. The CI workflow of this repository rebuilds the
-previous release, 1.0.3 with the OysBio EVM extension (`f99e9ac8f3bf8408c27d59d3e70bf5cff06b62dd1015c3ebfe0f022980f17eaa`),
+published with each release as `oysbio-source-<version>.tar.gz` and rebuilds byte for byte with the command in the package's `source/BUILD.md`. The CI workflow of this repository does that for the newest release in
+`notes/`, and rebuilds release 1.0.3 with the OysBio EVM extension (`f99e9ac8f3bf8408c27d59d3e70bf5cff06b62dd1015c3ebfe0f022980f17eaa`)
 from go-ethereum v1.13.15 and the patches in `patches/`. The checksums of a release are signed with the OysBio release key in `release/allowed_signers`.
 
 ## Publishing a release on GitHub

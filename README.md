@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases/latest"><img src=".github/assets/pill-download.png" alt="Download the node" height="40"></a>&nbsp;
+  <a href="https://docs.oys.bio/downloads"><img src=".github/assets/pill-download.png" alt="Download the node" height="40"></a>&nbsp;
   <a href="https://explorer.oys.bio"><img src=".github/assets/pill-explorer.png" alt="Explorer" height="40"></a>&nbsp;
   <a href="https://docs.oys.bio"><img src=".github/assets/pill-docs.png" alt="Docs" height="40"></a>&nbsp;
   <a href="https://wallet.oys.bio"><img src=".github/assets/pill-wallet.png" alt="Wallet" height="40"></a>&nbsp;
@@ -44,7 +44,8 @@ settings of both networks, the source of the official contracts, and every chang
 | **Block time** | 3 s (about 9 s in fallback mode) | 3 s |
 | **EVM** | London, plus PUSH0, MCOPY, TLOAD and TSTORE from block 57,000 | the same from block 147,100 |
 | **Gas fees** | to the fee vault from block 184,000 | from block 289,000 |
-| **Test coins** | — | [faucet.oys.bio](https://faucet.oys.bio) |
+| **Hybrid accounts** (optional, ECDSA + ML-DSA-44) | from block 840,000 | from block 920,000 |
+| **Test coins** | — | [faucet.oys.bio](https://faucet.oys.bio): 1 tOYS and a few test tokens, once every 7 days per address |
 
 ## How a block becomes final
 
@@ -97,18 +98,34 @@ const receipt = await waitForSafe(client, { hash });   // resolves once the tran
 
 **Run a node**
 
-Download the package of your network from the
-[latest release](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases/latest), check it, then start it:
+Free for everyone, without an application. On Linux:
 
 ```bash
-sha256sum -c oysbio-node-<version>-mainnet.SHA256SUMS
+VERSION=1.6.5        # the current release: docs.oys.bio/downloads
+NET=mainnet          # or testnet
+curl -fsSLO https://docs.oys.bio/downloads/$VERSION/oysbio-node-$VERSION-$NET.tar.gz
+curl -fsSLO https://docs.oys.bio/downloads/$VERSION/oysbio-node-$VERSION-$NET.SHA256SUMS
+sha256sum -c oysbio-node-$VERSION-$NET.SHA256SUMS --ignore-missing    # must say OK
+tar -xzf oysbio-node-$VERSION-$NET.tar.gz && cd oysbio-node-$VERSION-$NET
+cp node.env.example node.env && sed -i "s/^NAT=.*/NAT=any/" node.env
 ./oysbio-node.sh init     # data folder with the genesis block
 ./oysbio-node.sh start    # full node; Ctrl+C stops it cleanly
-./oysbio-node.sh info     # block, safe block and peers
+./oysbio-node.sh info     # in a second terminal: block, safe block and peers
 ```
 
-The package README covers RPC nodes, Windows, systemd and snapshots. Validators are approved partners voted in by
-the existing validators: see [release/README.md](release/README.md).
+> [!NOTE]
+> **No public seed node yet.** A node gets new blocks only from another node, and the list of
+> [public seed nodes](https://docs.oys.bio/snapshots#seed-nodes) is still empty, so `info` shows `peers: 0`. Start from a daily
+> [snapshot](https://docs.oys.bio/snapshots): your node checks every block up to there, then waits until it has a peer. For an
+> app or a wallet, the public RPC above works today.
+
+[Run a node](https://docs.oys.bio/run-a-node) covers RPC nodes, macOS, Windows, systemd and problems.
+
+**Run a validator**
+
+Validators are approved partners, voted in by the existing validators. The rules, the guide and the application are in
+[OYS-BIO-VALIDATORS](https://github.com/OYSBIOCHAIN/OYS-BIO-VALIDATORS) and on
+[oys.bio/validator-application](https://oys.bio/validator-application). Applications are for the Testnet today.
 
 ## Official contracts on the Mainnet
 
@@ -119,7 +136,9 @@ the existing validators: see [release/README.md](release/README.md).
 | OysBio DeFi router | [`0xEe7d7d1f9e854e1ac15B91ace9D2813668F58a97`](https://explorer.oys.bio/address/0xEe7d7d1f9e854e1ac15B91ace9D2813668F58a97) |
 | OysBio DeFi factory | [`0x3ED545A930D65BA843368Bbf74C6e39Ab4BCdF6D`](https://explorer.oys.bio/address/0x3ED545A930D65BA843368Bbf74C6e39Ab4BCdF6D) |
 | NFT market (version 3) | [`0x187716Bb743fBF184D88efE7f635Ed627b45F24E`](https://explorer.oys.bio/address/0x187716Bb743fBF184D88efE7f635Ed627b45F24E) |
-| Multi-Send V2 | [`0x7A0df6218244f87cB6aBF2ad30a1d061e9AFb0C0`](https://explorer.oys.bio/address/0x7A0df6218244f87cB6aBF2ad30a1d061e9AFb0C0) |
+| OysBio Names 1.6.0 | [`0xa459cb73a9b8d8d8201b989647585EEA740C9245`](https://explorer.oys.bio/address/0xa459cb73a9b8d8d8201b989647585EEA740C9245) |
+| OysBio Chat | [`0x577560e8de875c80d0Cc69f85d147A380377fd68`](https://explorer.oys.bio/address/0x577560e8de875c80d0Cc69f85d147A380377fd68) |
+| Multi-Send 3.0 | [`0xa45efCe96CBD2bba3C5eaD5C55F9FcDFBC3a3d4a`](https://explorer.oys.bio/address/0xa45efCe96CBD2bba3C5eaD5C55F9FcDFBC3a3d4a) |
 | Safe proxy factory (Safe 1.4.1) | [`0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67`](https://explorer.oys.bio/address/0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67) |
 | Private transfers: vault of the optional trial | [`0x1a0F22d8BF6542006d4011925B016489992d2817`](https://explorer.oys.bio/address/0x1a0F22d8BF6542006d4011925B016489992d2817) |
 
@@ -132,7 +151,8 @@ allocation, is in [`chain/mainnet/contracts.json`](chain/mainnet/contracts.json)
 | Folder | Content |
 | :-- | :-- |
 | [`chain/`](chain) | Genesis, network settings, validator registry and contract registry of both networks |
-| [`contracts/src/`](contracts/src) | Source of the OysBio contracts: vesting, Multi-Send, timelock, mining, staking, claim, fee vault, the NFT market, OysBio Studio and the vault of the private transfers trial |
+| [`contracts/src/`](contracts/src) | Source of the OysBio contracts: vesting, Multi-Send, timelock, mining, staking, claim, fee vault, Names, Chat, the NFT market, OysBio Studio and the vault of the private transfers trial |
+| [`contracts/SLITHER.md`](contracts/SLITHER.md) | What the Slither analyser reports on these contracts, why, and how to run it yourself |
 | [`contracts/vendor/`](contracts/vendor) | The Safe 1.4.1 build and the Uniswap V2 build of OysBio DeFi (three recorded edits), with their compiler inputs and provenance |
 | [`patches/`](patches) | The OysBio changes to go-ethereum v1.13.15: branding, Clique fallback signing, security fixes, reorg guard, BFT safe quorum, and in `evm-ext/` the EVM extension with its activation schedules |
 | [`release/`](release) | The node package for operators, how it is built, and the notes of each release |
@@ -140,10 +160,11 @@ allocation, is in [`chain/mainnet/contracts.json`](chain/mainnet/contracts.json)
 
 ## Releases and reproducible builds
 
-Both networks run node release **1.6.3** (fixes in the transaction pool, the sync and the RPC interface; hybrid
-accounts from Mainnet block 840,000 and Testnet block 920,000, and the hybrid seal key of a new Mainnet validator).
-Every node needs 1.6.2 or later on the Mainnet and 1.6.1 or later on the Testnet; 1.6.3 is recommended on both. Each [release](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases)
-carries the binaries for Linux, macOS and Windows, the operator packages of both networks, `SHA256SUMS` and the full
+Both networks run node release **1.6.5** since 26 December 2026: a fix in the lock that a validator keeps for hybrid
+finality, and a stricter `eth_estimateGas` for hybrid transactions ([notes](release/notes/1.6.5.md)). It follows the same
+chain as 1.6.3. Every node needs 1.6.2 or later on the Mainnet and 1.6.1 or later on the Testnet; 1.6.5 is recommended on
+both. The current release is always on [docs.oys.bio/downloads](https://docs.oys.bio/downloads). Each
+[release](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases) carries the binaries for Linux, macOS and Windows, the operator packages of both networks, `SHA256SUMS` and the full
 source (`oysbio-source-<version>.tar.gz`), which rebuilds the binaries byte for byte with the command in the
 package's `source/BUILD.md`. The [Release workflow](.github/workflows/release.yml) attaches only files that match
 their checksums and the sha256 written in [`release/notes/`](release/notes).
@@ -175,7 +196,8 @@ the hybrid validator seal on the Testnet, release 1.2.0 the same seal on the Mai
 propagation, release 1.3.0 the one-time allocation change, release 1.3.1 a `safe` tag that never goes back and one
 sealed block per parent, release 1.4.0 the private vault of the Testnet, release 1.5.0 hybrid finality, release 1.5.1 repairs to the validator
 lock, release 1.5.2 the minimum priority fee of 1 gwei, release 1.6.1 hybrid accounts, release 1.6.2 the hybrid
-seal key of a new Mainnet validator, and release 1.6.3 fixes in the pool, the sync and the RPC interface; rebuild each from
+seal key of a new Mainnet validator, release 1.6.3 fixes in the pool, the sync and the RPC interface, and release 1.6.5 a
+stricter validator lock; rebuild each from
 `oysbio-source-<version>.tar.gz` on its release page.
 
 </details>
@@ -183,12 +205,14 @@ seal key of a new Mainnet validator, and release 1.6.3 fixes in the pool, the sy
 ## Security
 
 Every change goes through an internal security review (revision 12.35 of 28 December 2026; a summary is on
-[oys.bio/security](https://oys.bio/security)). It is not an external audit. An external review of the
-consensus patches, the EVM extension, the vesting contract, and the release contract with its price reserve is
-required before Network Launch. OysBio DeFi (the
-token exchange and the NFT market) runs on the Mainnet since 29 November 2026 on that internal review; its
-external audit is still to come. Private transfers are an optional trial on the Mainnet since 17 December 2026, also on
-that internal review only: at most 100,000 OYS, without a fixed end. The bridge to Sepolia runs on the Testnet only, with test funds.
+[oys.bio/security](https://oys.bio/security)), and [Slither](contracts/SLITHER.md) reads every contract on each change. That
+is not an external audit: one will be commissioned once funding is available. The consensus patches, the EVM extension, the
+vesting contract, and the release contract with its price reserve wait for it before Network Launch.
+
+On the Mainnet with the internal review only: OysBio DeFi (the token exchange and the NFT market) since 29 November 2026,
+the [bridge](https://dex.oys.bio/bridge) between other chains since 30 November 2026, and private transfers, an optional trial
+since 17 December 2026 with at most 100,000 OYS and without a fixed end. No bridge into or out of OysBio Chain is open on
+the Mainnet. The bridge to Sepolia runs on the Testnet only, with test funds.
 
 > [!IMPORTANT]
 > Found a vulnerability? Report it privately: Security tab, "Report a vulnerability" (see [SECURITY.md](SECURITY.md)).

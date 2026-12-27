@@ -36,17 +36,17 @@ cp node.env.example node.env       # ROLE, NAT dan peer; lihat komentar di file
 
 Windows: `Copy-Item node.env.example node.env`, lalu `.\oysbio-node.ps1 init`, `.\oysbio-node.ps1 start`, `.\oysbio-node.ps1 info`.
 
-Node terhubung ke seed node di `network/peers.txt` dan ke `EXTRA_PEERS`. Agar tidak sinkron dari genesis, impor snapshot chain dulu: `./oysbio-node.sh import <file>` (lihat Seed nodes and snapshots di docs.oys.bio). Setiap blok di snapshot tetap dieksekusi dan dicek.
+Node terhubung ke seed node di `network/peers.txt` dan ke `EXTRA_PEERS`. Selama belum ada seed node publik di file itu, node menampilkan `peers: 0`: ia memegang chain sampai snapshot yang diimpor dan menerima blok baru begitu punya peer. Agar tidak sinkron dari genesis, impor snapshot chain dulu: `./oysbio-node.sh import <file>` (lihat Seed nodes and snapshots di docs.oys.bio). Setiap blok di snapshot tetap dieksekusi dan dicek.
 
 Sebagai service di Linux: lihat `linux/oysbio-node-__NETWORK__.service` dan bagian yang sama di `README.md`.
 
 ## 3. Validator
 
-Validator adalah mitra resmi; validator yang ada memilih validator baru. Baca **Run a validator** dan **Sentry architecture** di docs.oys.bio sebelum mulai: mesin validator tidak pernah membuka HTTP RPC, hanya menerima peer dari sentry-nya dan validator lain, dan satu kunci hanya berjalan di satu server. `init --validator` juga membuat kunci segel untuk segel validator hybrid (`data/pqseal.key`, tidak pernah dibagikan) dan kunci publiknya `data/pqseal.pub.json`, yang dikirim ke OysBio bersama alamat dan enode; `start` memuat kunci segel dengan sendirinya.
+Validator adalah mitra resmi; validator yang ada memilih validator baru. Aturan dan pendaftarannya ada di https://github.com/OYSBIOCHAIN/OYS-BIO-VALIDATORS (bahasa Inggris). Baca **Run a validator** dan **Sentry architecture** di docs.oys.bio sebelum mulai: mesin validator tidak pernah membuka HTTP RPC, hanya menerima peer dari sentry-nya dan validator lain, dan satu kunci hanya berjalan di satu server. `init --validator` juga membuat kunci segel untuk segel validator hybrid (`data/pqseal.key`, tidak pernah dibagikan) dan kunci publiknya `data/pqseal.pub.json`, yang dikirim ke OysBio bersama alamat dan enode; `start` memuat kunci segel dengan sendirinya.
 
 ## 4. Upgrade
 
-Setiap node harus menjalankan rilis yang mengenal setiap upgrade jaringan sebelum bloknya. Rilis ini membawa jadwal lengkap kedua jaringan: ekstensi EVM (mainnet blok 57.000, testnet blok 147.100) dan fee vault (mainnet blok __FEEVAULT_MAINNET__, testnet blok __FEEVAULT_TESTNET__). Untuk upgrade: hentikan node, ganti `bin/`, `oysbio-node.*` dan `network/` dengan paket baru, lalu jalankan lagi. Folder data tetap.
+Setiap node harus menjalankan rilis yang mengenal setiap upgrade jaringan sebelum bloknya. Rilis ini membawa jadwal lengkap kedua jaringan: ekstensi EVM (mainnet blok 57.000, testnet blok 147.100), fee vault (mainnet blok __FEEVAULT_MAINNET__, testnet blok __FEEVAULT_TESTNET__), segel validator hybrid (457.750 dan 555.000), perubahan alokasi (520.000 dan 612.800), private vault testnet (642.000), finalitas hybrid (730.000 dan 810.000) dan akun hybrid yang opsional (840.000 dan 920.000). Untuk upgrade: hentikan node, ganti `bin/`, `oysbio-node.*` dan `network/` dengan paket baru, lalu jalankan lagi. Folder data tetap.
 
 ## Lisensi dan source
 

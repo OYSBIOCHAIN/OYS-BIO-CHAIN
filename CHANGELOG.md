@@ -5,7 +5,23 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Node and network rules
 
-### 1.6.3 — 2026-12-24 (current on both networks)
+### 1.6.5 — 2026-12-26 (current on both networks)
+
+- The lock that a validator keeps for hybrid finality now carries a line (an epoch and a random number), in its database and
+  in `oysbio-validator-lock.json` beside it. A database copy put back beside a lock of another line is no longer trusted: the
+  validator then waits until it has followed enough of the chain before it seals again. A validator that updates keeps its
+  lock, and older releases read the new file unchanged.
+- From 1.6.4: `eth_estimateGas` refuses hybrid transactions (`0x50`) of a shape that no block accepts, such as a public key of
+  the wrong length. Valid calls get the same figures as before.
+- No rule about valid blocks, sealing or the `safe` block changes: it follows the same chain as 1.6.3. Linux amd64 binary sha256
+  `743b35d10a1afe403e2d656f7ac68ebe94f537b5d420cc3266b73ab84eaafe84`, rebuilt from `oysbio-source-1.6.5.tar.gz`
+  ([notes](release/notes/1.6.5.md)).
+
+### 1.6.4 — 2026-12-25 (ran on the Testnet only, not published)
+
+- The `eth_estimateGas` fix above. Everything in it is in 1.6.5.
+
+### 1.6.3 — 2026-12-24
 
 - Transaction pool: a hybrid transaction (`0x50`) that an earlier transaction of the same account made invalid (signed
   with the old key after a rotation, or a second enrolment) is dropped, and the later transactions of that account go back
@@ -214,6 +230,12 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Private transfers (optional trial)
 
+### Deposits without a fixed end — 2026-12-23
+
+- The Treasury timelock changed one rule of the Mainnet vault: deposits no longer stop on 1 June 2027. The end of the trial is
+  announced on [oys.bio/announcements](https://oys.bio/announcements) before deposits stop. Every other rule is unchanged, also
+  the limit of 100,000 OYS.
+
 ### A fee on withdrawals — 2026-12-20
 
 - Since 20 December 2026, 12:00 UTC, 5% of every private withdrawal goes to the fee vault of the network, and the other 95%
@@ -237,6 +259,27 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 - Reviewed internally (revision 11.4), not externally audited. How it works, what can go wrong and what it does not
   protect from: [docs.oys.bio/private-transactions](https://docs.oys.bio/private-transactions).
 
+## OysBio Names
+
+### OysBioNames 1.6.0 — 2026-12-24
+
+- Short names for wallets, such as `yourname`: 5 to 10 characters of `a-z` and `0-9`. A name is optional. `OysBioNames` 1.6.0 is on
+  the Mainnet at `0xa459cb73a9b8d8d8201b989647585EEA740C9245` (block 791,704) and on the Testnet at
+  `0x6983f4C0054Bb241FF9FA9460A9633C3bBaD5BFd` (block 897,645), both verified. It has no owner, no pause and no upgrade.
+- The first name of a wallet is free and needs no coins: the wallet signs and the OysBio relay sends it. It lasts 365 days and
+  renews free for the address that registered it. Each further name costs 1,000 OYS once and never expires.
+- Every name is an ERC-721 token. Names registered on the Mainnet since 23 December 2026 with the contract before it (1.5.0) were
+  copied at the deployment, with the same holders, expiry dates and primary names.
+- Page: [app.oys.bio/names](https://app.oys.bio/names). For developers: [docs.oys.bio/names](https://docs.oys.bio/names).
+
+## OysBio Mail
+
+### Open — 2026-12-25
+
+- [email.oys.bio](https://email.oys.bio) gives a wallet that holds an OysBio name the address `name@oys.bio`. A letter between two
+  OysBio mailboxes is encrypted in the sender's browser and kept on the Mainnet through the `OysBioChat` contract. Guide:
+  [docs.oys.bio/mail](https://docs.oys.bio/mail).
+
 ## OysBio Chat
 
 ### OysBioChat 1.0.0 — 2026-12-21
@@ -254,6 +297,21 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
   tests with fuzzing, mutants, and tests of the relay against a local chain).
 
 ## OysBio DeFi
+
+### NFT market version 3 — 2026-12-27
+
+- `OysBioNFTMarketV3` 3.0.0 replaces version 2 on both networks: Mainnet `0x187716Bb743fBF184D88efE7f635Ed627b45F24E` (block
+  902,134), Testnet `0xF2c3d460fd90941d7ae25b7de77F09C64AD51e34` (block 1,007,472), both verified.
+- A purchase names the listing the buyer saw. When the seller has changed the listing since, or has released a listed OysBio
+  name and registered it again, the purchase is refused and the buyer keeps the payment.
+- A listing on version 2 does not move: its seller lists again, and can always cancel the old one. The fee (2%, at most 5%), the
+  royalty limit (10%) and the admin do not change.
+- For integrations: `buy` needs the `listingId`; `@oysbio/sdk` 0.5.0 or later does this.
+
+### Fees to the fee vault — 2026-12-23
+
+- The protocol part of the swap fee (0.05%) and the fee of the NFT market go to the fee vault of the Mainnet
+  (`0x842f1B0B10b44E374d8A80dd9faC17542908794C`) instead of the Treasury.
 
 ### NFT market version 2 — 2026-12-13
 
@@ -292,6 +350,17 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
   external audit.
 
 ## Bridge
+
+### One Bridge page — 2026-12-28
+
+- The bridge is one page of the exchange site: [dex.oys.bio/bridge](https://dex.oys.bio/bridge), and
+  [dex.oys.bio/testnet/bridge](https://dex.oys.bio/testnet/bridge) for the Testnet. app.oys.bio/bridge sends visitors there. On
+  the Mainnet it bridges between other chains; no bridge into or out of OysBio Chain is open there.
+
+### Several signatures on the Testnet bridge — 2026-12-24
+
+- Each side of the bridge between the Testnet and Sepolia accepts a message only with enough signatures of the OysBio bridge
+  validators (a multisig ISM), so no single key can sign alone. OysBio runs all of them, and the bridge carries test funds only.
 
 ### Testnet bridge and smart routing — 2026-11-29
 
@@ -400,7 +469,11 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
   market API refuses query values named like built-in object keys, the token page reads an ERC-20 without transfers
   from the chain, and a dry run of `linux/setup-proxy.sh` no longer prints the metrics token.
 
-## Post-quantum work (Testnet)
+## Post-quantum work
+
+Hybrid accounts and the hybrid validator seal are part of the node: see 1.6.1 and 1.2.0 above. The contracts below started on the
+Testnet; since 22 December 2026 OysBio Wallet (0.10.7) also offers the quantum vault on the Mainnet, as an optional trial for small
+amounts. They are audited internally; an external audit will be commissioned once funding is available.
 
 ### OysBioQuantumGuard 0.1.0 — 2026-12-10
 
@@ -438,6 +511,9 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 - Testnet only: the contract has had an internal review and tests, not an external audit. No Mainnet change.
 
 ## OysBio Wallet
+
+Since 0.7.5 the changes of the wallet are in its own repository:
+[OYS-BIO-EXTENSIONS, CHANGELOG.md](https://github.com/OYSBIOCHAIN/OYS-BIO-EXTENSIONS/blob/main/CHANGELOG.md).
 
 ### 0.7.4 — 2026-12-09
 
@@ -546,6 +622,22 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Contracts
 
+- 2026-12-28: `OysBioHealthPool` 1.0.0 on the Testnet only (`0x775492B65720726921047f97B25B32CeFcE9D4E9`, block 1,017,156,
+  verified). For every 1 tOYS of staking reward really paid it records 0.25 tOYS as owed to health programmes; the staker keeps the
+  whole reward. Recorded is not paid in, and only the 48-hour timelock pays out. A trial with test coins: nothing of it is on the
+  Mainnet.
+- 2026-12-28: [Slither](contracts/SLITHER.md) reads every contract in `contracts/src` on each push and pull request; each result is
+  listed with its reason, and anyone can run the same check.
+- 2026-12-26: `OysBioMining` 1.2.0 was deployed again on the Mainnet with a lower limit per round
+  (`0x4b1a41495784cAd420cdb46BA377f140b7621C22`, block 849,645, verified). Mining on the Mainnet is closed until Network Launch.
+- 2026-12-25: `OysBioPay` 1.0.0, payments in OYS with a reference, used by oysbio.com: Mainnet
+  `0x33127A76F6F5f213E0366599fFF35E394e618af7` (block 840,479), Testnet `0xb18e35B6748aDcE7c29843793c1c05AFB0615F01` (block 945,952).
+- 2026-12-24: Multi-Send 3.0 (`OysBioMultiSenderV3`) on both networks: Mainnet `0xa45efCe96CBD2bba3C5eaD5C55F9FcDFBC3a3d4a` (block
+  789,525), Testnet `0xFaEBF9c9955C712Dc1E802eb5C07aAE04858c616`. A token that arrives short, for example one with a fee on transfer,
+  reverts the whole batch. Version 2 stays deployed.
+- 2026-12-24: `OysBioWoysUnwrapper` 1.0.0 turns WOYS back into OYS for a Safe (Mainnet `0xA6c89086C77FA8039B15B77E4b435950c0EB7d54`),
+  and `OysBioShieldedAnchor` 1.0.0 records the state of the private transfers on the chain, where every wallet can compare it
+  (Mainnet `0x5bE375ec24c660085100DE723FDa465eCe66bbdC`).
 - 2026-12-12: the deposit address factories of OysBio Intents (`OysBioRouterDeposits`, `OysBioIntentDeposits`,
   `OysBioRemoteDeposits`) execute only for one relayer, fixed when the factory is deployed; a refund after the deadline
   stays open to anyone. Before, anyone could execute a paid deposit address, choose the swap path and keep the

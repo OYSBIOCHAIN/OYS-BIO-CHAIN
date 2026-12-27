@@ -11,7 +11,7 @@ made by the OysBio team itself, not by an outside party.
 
 - Slither 0.11.6 with all 101 detectors. None is switched off.
 - solc 0.8.38, optimizer on with 200 runs, EVM version `paris`: the settings the contracts are built with.
-- All 35 Solidity files in `contracts/src`, each on its own.
+- All 36 Solidity files in `contracts/src`, each on its own.
 - Left out: OpenZeppelin 5.6.1 and 5.4.0, which our contracts import, and the unmodified third-party code in
   `contracts/vendor`.
 - Last run: 28 December 2026.
@@ -22,15 +22,15 @@ made by the OysBio team itself, not by an outside party.
 | --- | --- |
 | High | 13 |
 | Medium | 45 |
-| Low | 102 |
-| Informational | 69 |
+| Low | 103 |
+| Informational | 72 |
 | Optimization | 6 |
-| Total | 235 |
+| Total | 239 |
 
 One of the Medium results (`incorrect-equality` in `OysBioRelease._take`) appears in some runs of Slither and not in others, so a
-run shows 234 or 235.
+run shows 238 or 239.
 
-[`slither/triage.json`](slither/triage.json) lists all 235, each with the code it points at, a verdict and a reason. There
+[`slither/triage.json`](slither/triage.json) lists all 239, each with the code it points at, a verdict and a reason. There
 are three verdicts:
 
 - `no-harm`: the pattern is there, but what the detector warns of cannot happen.
@@ -60,10 +60,10 @@ are three verdicts:
 | Detector | Results | Why it is there |
 | --- | --- | --- |
 | `timestamp` | 67 | Lock times, release dates and deadlines of hours to years. A block time can be moved by seconds only. |
-| `low-level-calls` | 21 | The usual way to send the coin. Every result is checked. |
-| `assembly` | 20 | Short blocks, mostly payments that ignore what the receiver answers so that it cannot use up the gas. |
-| `costly-loop` | 16 | Batches with a limited length, or paid for by the caller who chose the length. |
-| `missing-zero-check` | 14 | The zero address has a meaning there: it takes an offer back or switches a feature off. |
+| `low-level-calls` | 22 | The usual way to send the coin. Every result is checked. |
+| `assembly` | 21 | Short blocks, mostly payments that ignore what the receiver answers so that it cannot use up the gas. |
+| `costly-loop` | 17 | Batches with a limited length, or paid for by the caller who chose the length. |
+| `missing-zero-check` | 15 | The zero address has a meaning there: it takes an offer back or switches a feature off. |
 | `reentrancy-events` | 13 | Only the order of log entries could differ. |
 | `cyclomatic-complexity` | 10 | Functions with many checks in a row. |
 | `immutable-states` | 6 | Values kept in storage so that a genesis block can set them. |
