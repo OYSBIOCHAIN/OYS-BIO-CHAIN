@@ -8,6 +8,111 @@
   },
   "results": [
     {
+      "check": "arbitrary-send-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioAirdrop.sol",
+      "contract": "OysBioAirdrop",
+      "function": "_send(address,uint256)",
+      "code": [
+        "OysBioAirdrop._send(address,uint256)",
+        "(bool ok,) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "74bdbd617eb2b497",
+      "contractHash": "bdc7c7bd43073100",
+      "verdict": "intended",
+      "reason": "Reached from a claim (the listed account, or the address this account names itself) and from sweep (an address fixed at creation). All of them are nonReentrant."
+    },
+    {
+      "check": "reentrancy-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioAirdrop.sol",
+      "contract": "OysBioAirdrop",
+      "function": "_claim(address,address,uint256,bytes32[])",
+      "code": [
+        "OysBioAirdrop._claim(address,address,uint256,bytes32[])",
+        "_send(to, paid)",
+        "(bool ok,) = to.call{value: amount}(\"\")",
+        "_payGhai(ghaiOwed)",
+        "ghaiOwed -= amount",
+        "ghaiOwed += amount"
+      ],
+      "functionHash": "89500652279b81e6",
+      "contractHash": "bdc7c7bd43073100",
+      "verdict": "no-harm",
+      "reason": "The function is nonReentrant, and so is everything that reads or changes these numbers. The share was booked as owed before the person was paid, so also a view called during the payment sees the right totals; what is written after it is only the step from owed to sent."
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioAirdrop.sol",
+      "contract": "OysBioAirdrop",
+      "function": "_claim(address,address,uint256,bytes32[])",
+      "code": [
+        "OysBioAirdrop._claim(address,address,uint256,bytes32[])",
+        "_send(to, paid)",
+        "(bool ok,) = to.call{value: amount}(\"\")",
+        "_payGhai(ghaiOwed)",
+        "ghaiPaid += amount",
+        "ghaiPaid -= amount"
+      ],
+      "functionHash": "89500652279b81e6",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Counts what was sent to the GHAI pool, or takes it back when the pool refused. The function is nonReentrant."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioAirdrop.sol",
+      "contract": "OysBioAirdrop",
+      "function": "vestedOf(uint256,uint256)",
+      "code": [
+        "OysBioAirdrop.vestedOf(uint256,uint256)",
+        "time < startTime",
+        "due < n && _releaseTimes[due] <= time"
+      ],
+      "functionHash": "a09b37a7e4ec5025",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Release dates a month apart and an end years later. A block time can be moved by seconds only."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioAirdrop.sol",
+      "contract": "OysBioAirdrop",
+      "function": "sweep()",
+      "code": [
+        "OysBioAirdrop.sweep()",
+        "block.timestamp < sweepAfter"
+      ],
+      "functionHash": "d8493af479e0291d",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Release dates a month apart and an end years later. A block time can be moved by seconds only."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioAirdrop.sol",
+      "contract": "OysBioAirdrop",
+      "function": "_send(address,uint256)",
+      "code": [
+        "OysBioAirdrop._send(address,uint256)",
+        "(bool ok,) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "74bdbd617eb2b497",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
       "check": "missing-zero-check",
       "impact": "Low",
       "confidence": "Medium",
@@ -733,6 +838,53 @@
       "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
     },
     {
+      "check": "assembly",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioGhaiShare.sol",
+      "contract": "OysBioGhaiShare",
+      "function": "_payGhai(uint256)",
+      "code": [
+        "OysBioGhaiShare._payGhai(uint256)",
+        "assembly (\"memory-safe\") { ok := call(POOL_GAS, pool, amount, 0, 0, 0, 0) }"
+      ],
+      "functionHash": "7b3364a1edb75f76",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Pays the GHAI pool with a fixed amount of gas and without copying its answer, so that a pool that goes wrong can never stop the payment of a person. The result is checked."
+    },
+    {
+      "check": "dead-code",
+      "impact": "Informational",
+      "confidence": "Medium",
+      "file": "src/OysBioGhaiShare.sol",
+      "contract": "OysBioGhaiShare",
+      "function": "_takeShare(address,uint256)",
+      "code": [
+        "OysBioGhaiShare._takeShare(address,uint256)"
+      ],
+      "functionHash": "5adeb13e41499855",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Used by every contract that builds on this one; Slither reads this file on its own."
+    },
+    {
+      "check": "unimplemented-functions",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioGhaiShare.sol",
+      "contract": "OysBioGhaiShare",
+      "function": "",
+      "code": [
+        "OysBioGhaiShare",
+        "OysBioGhaiShare._allRewards()"
+      ],
+      "functionHash": "b0400d8966c078d7",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "An abstract contract: each contract that builds on it says where its own total is kept."
+    },
+    {
       "check": "incorrect-equality",
       "impact": "Medium",
       "confidence": "High",
@@ -879,6 +1031,22 @@
       "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
     },
     {
+      "check": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioHealthPool.sol",
+      "contract": "OysBioHealthPool",
+      "function": "setSource(address,OysBioHealthPool.Kind)",
+      "code": [
+        "OysBioHealthPool.setSource(address,OysBioHealthPool.Kind)",
+        "IPaysGhai(source).ghaiPaid()"
+      ],
+      "functionHash": "956c30c55e12f17b",
+      "contractHash": "fa34ff729a2857f0",
+      "verdict": "intended",
+      "reason": "Only whether the contract answers matters here: a source without this view would stop overview. The number itself is read when the page asks."
+    },
+    {
       "check": "missing-zero-check",
       "impact": "Low",
       "confidence": "Medium",
@@ -895,36 +1063,54 @@
       "reason": "First of two steps: address(0) takes a proposal back, and acceptAdmin can only be called by the named address, never by address(0)."
     },
     {
-      "check": "assembly",
-      "impact": "Informational",
-      "confidence": "High",
-      "file": "src/OysBioHealthPool.sol",
-      "contract": "OysBioHealthPool",
-      "function": "_read(address,bytes4)",
-      "code": [
-        "OysBioHealthPool._read(address,bytes4)",
-        "assembly (\"memory-safe\") { mstore(0, getter) ok := staticcall(READ_GAS, source, 0, 4, 0, 32) ok := and(ok, eq(returndatasize(), 32)) if ok { total := mload(0) } }"
-      ],
-      "functionHash": "386063aad7b64025",
-      "contractHash": "",
-      "verdict": "intended",
-      "reason": "Reads one number from a staking contract with a static call: limited gas, one word copied, any other length of answer is refused."
-    },
-    {
-      "check": "costly-loop",
-      "impact": "Informational",
+      "check": "calls-loop",
+      "impact": "Low",
       "confidence": "Medium",
       "file": "src/OysBioHealthPool.sol",
       "contract": "OysBioHealthPool",
-      "function": "_addSource(OysBioHealthPool.NewSource)",
+      "function": "shareFrom(address)",
       "code": [
-        "OysBioHealthPool._addSource(OysBioHealthPool.NewSource)",
-        "limitsGiven += n.limit"
+        "OysBioHealthPool.shareFrom(address)",
+        "uint256 share = IPaysGhai(source).ghaiPaid()"
       ],
-      "functionHash": "5830e9ba9d3ac857",
+      "functionHash": "f8964fb776f723ab",
       "contractHash": "",
       "verdict": "intended",
-      "reason": "Only the constructor calls this in a loop, over the short list of sources given at creation."
+      "reason": "A view that asks each paying contract what it sent as a share. Only the admin names one, at most 64, and only a contract that answered before; no payment and no payout depends on it."
+    },
+    {
+      "check": "calls-loop",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioHealthPool.sol",
+      "contract": "OysBioHealthPool",
+      "function": "shareFrom(address)",
+      "code": [
+        "OysBioHealthPool.shareFrom(address)",
+        "uint256 share = IPaysGhai(source).ghaiPaid()"
+      ],
+      "functionHash": "f8964fb776f723ab",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "A view that asks each paying contract what it sent as a share. Only the admin names one, at most 64, and only a contract that answered before; no payment and no payout depends on it."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioHealthPool.sol",
+      "contract": "OysBioHealthPool",
+      "function": "payouts(uint256,uint256)",
+      "code": [
+        "OysBioHealthPool.payouts(uint256,uint256)",
+        "from >= n",
+        "n > max",
+        "i < n"
+      ],
+      "functionHash": "52cd9bf2fabc627a",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Compares places in a list, not times; the entries of the list hold a time, which is only shown."
     },
     {
       "check": "low-level-calls",
@@ -937,10 +1123,50 @@
         "OysBioHealthPool.payout(address,uint256,bytes32,string)",
         "(bool ok,) = to.call{value: amount}(\"\")"
       ],
-      "functionHash": "0aebaa2fb714e18d",
+      "functionHash": "f8252c6ce8e339d6",
       "contractHash": "",
       "verdict": "intended",
       "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "reentrancy-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "claim(uint256)",
+      "code": [
+        "OysBioHolderStaking.claim(uint256)",
+        "_send(msg.sender, paid)",
+        "(bool ok,) = to.call{value: amount}(\"\")",
+        "_payGhai(ghaiOwed)",
+        "ghaiOwed -= amount",
+        "ghaiOwed += amount"
+      ],
+      "functionHash": "e023eed7452365ed",
+      "contractHash": "6c08c9d79a69d77f",
+      "verdict": "no-harm",
+      "reason": "The function is nonReentrant, and so is everything that reads or changes these numbers. The share was booked as owed before the person was paid, so also a view called during the payment sees the right totals; what is written after it is only the step from owed to sent."
+    },
+    {
+      "check": "reentrancy-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "unstake(uint256)",
+      "code": [
+        "OysBioHolderStaking.unstake(uint256)",
+        "_send(msg.sender, amount + paid)",
+        "(bool ok,) = to.call{value: amount}(\"\")",
+        "_payGhai(ghaiOwed)",
+        "ghaiOwed -= amount",
+        "ghaiOwed += amount"
+      ],
+      "functionHash": "c336206d84a917d6",
+      "contractHash": "6c08c9d79a69d77f",
+      "verdict": "no-harm",
+      "reason": "The function is nonReentrant, and so is everything that reads or changes these numbers. The share was booked as owed before the person was paid, so also a view called during the payment sees the right totals; what is written after it is only the step from owed to sent."
     },
     {
       "check": "incorrect-equality",
@@ -954,9 +1180,49 @@
         "amount == 0"
       ],
       "functionHash": "e447157f884f4536",
-      "contractHash": "9636086958d77841",
+      "contractHash": "6c08c9d79a69d77f",
       "verdict": "no-harm",
       "reason": "Skips a payment of nothing (a claim while the reward pool is empty). No other condition depends on it."
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "claim(uint256)",
+      "code": [
+        "OysBioHolderStaking.claim(uint256)",
+        "_send(msg.sender, paid)",
+        "(bool ok,) = to.call{value: amount}(\"\")",
+        "_payGhai(ghaiOwed)",
+        "ghaiPaid += amount",
+        "ghaiPaid -= amount"
+      ],
+      "functionHash": "e023eed7452365ed",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Counts what was sent to the GHAI pool, or takes it back when the pool refused. The function is nonReentrant."
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "unstake(uint256)",
+      "code": [
+        "OysBioHolderStaking.unstake(uint256)",
+        "_send(msg.sender, amount + paid)",
+        "(bool ok,) = to.call{value: amount}(\"\")",
+        "_payGhai(ghaiOwed)",
+        "ghaiPaid += amount",
+        "ghaiPaid -= amount"
+      ],
+      "functionHash": "c336206d84a917d6",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Counts what was sent to the GHAI pool, or takes it back when the pool refused. The function is nonReentrant."
     },
     {
       "check": "timestamp",
@@ -967,9 +1233,43 @@
       "function": "unstake(uint256)",
       "code": [
         "OysBioHolderStaking.unstake(uint256)",
-        "block.timestamp < p.lockUntil"
+        "block.timestamp < p.lockUntil",
+        "paid != 0"
       ],
-      "functionHash": "0094b4e430acce76",
+      "functionHash": "88857ec23f571404",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "_send(address,uint256)",
+      "code": [
+        "OysBioHolderStaking._send(address,uint256)",
+        "amount == 0"
+      ],
+      "functionHash": "e447157f884f4536",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Skips a payment of nothing, or takes the smaller of the reward and the pool. The amounts depend on the time a stake was there; seconds more or less only change the reward by that much."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "_stake(uint256)",
+      "code": [
+        "OysBioHolderStaking._stake(uint256)",
+        "rewardsEnd != 0 && lockUntil > rewardsEnd",
+        "lockUntil > maxLockUntil"
+      ],
+      "functionHash": "17d96d62ef1d25d3",
       "contractHash": "",
       "verdict": "intended",
       "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
@@ -998,16 +1298,16 @@
       "confidence": "Medium",
       "file": "src/OysBioHolderStaking.sol",
       "contract": "OysBioHolderStaking",
-      "function": "_earned(OysBioHolderStaking.Position)",
+      "function": "withdrawRewardPool(address,uint256)",
       "code": [
-        "OysBioHolderStaking._earned(OysBioHolderStaking.Position)",
-        "rewardsEnd != 0 && rewardsEnd < end",
-        "p.amount == 0 || end <= p.lastAccrual"
+        "OysBioHolderStaking.withdrawRewardPool(address,uint256)",
+        "amount > free",
+        "uint256 free = pool > reserved ? pool - reserved : 0"
       ],
-      "functionHash": "54d396c4e476a489",
+      "functionHash": "42b637b6e6437772",
       "contractHash": "",
       "verdict": "intended",
-      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+      "reason": "The rewards earned so far grow with time and are kept back for the stakers. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
     },
     {
       "check": "timestamp",
@@ -1015,13 +1315,30 @@
       "confidence": "Medium",
       "file": "src/OysBioHolderStaking.sol",
       "contract": "OysBioHolderStaking",
-      "function": "_stake(uint256)",
+      "function": "_takeRewards(address,uint256,OysBioHolderStaking.Position)",
       "code": [
-        "OysBioHolderStaking._stake(uint256)",
-        "rewardsEnd != 0 && lockUntil > rewardsEnd",
-        "lockUntil > maxLockUntil"
+        "OysBioHolderStaking._takeRewards(address,uint256,OysBioHolderStaking.Position)",
+        "pay > 0",
+        "uint256 pay = p.owed < pool ? p.owed : pool"
       ],
-      "functionHash": "17d96d62ef1d25d3",
+      "functionHash": "eb7c0205cda4948b",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Skips a payment of nothing, or takes the smaller of the reward and the pool. The amounts depend on the time a stake was there; seconds more or less only change the reward by that much."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioHolderStaking.sol",
+      "contract": "OysBioHolderStaking",
+      "function": "_earned(OysBioHolderStaking.Position)",
+      "code": [
+        "OysBioHolderStaking._earned(OysBioHolderStaking.Position)",
+        "rewardsEnd != 0 && rewardsEnd < end",
+        "p.amount == 0 || end <= p.lastAccrual"
+      ],
+      "functionHash": "54d396c4e476a489",
       "contractHash": "",
       "verdict": "intended",
       "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
@@ -1049,16 +1366,15 @@
       "confidence": "Medium",
       "file": "src/OysBioHolderStaking.sol",
       "contract": "OysBioHolderStaking",
-      "function": "withdrawRewardPool(address,uint256)",
+      "function": "claim(uint256)",
       "code": [
-        "OysBioHolderStaking.withdrawRewardPool(address,uint256)",
-        "amount > free",
-        "uint256 free = pool > reserved ? pool - reserved : 0"
+        "OysBioHolderStaking.claim(uint256)",
+        "paid != 0"
       ],
-      "functionHash": "42b637b6e6437772",
+      "functionHash": "57f3629ad78ae110",
       "contractHash": "",
-      "verdict": "intended",
-      "reason": "The rewards earned so far grow with time and are kept back for the stakers. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+      "verdict": "no-harm",
+      "reason": "Skips a payment of nothing, or takes the smaller of the reward and the pool. The amounts depend on the time a stake was there; seconds more or less only change the reward by that much."
     },
     {
       "check": "timestamp",
@@ -1083,12 +1399,12 @@
       "confidence": "High",
       "file": "src/OysBioHolderStaking.sol",
       "contract": "OysBioHolderStaking",
-      "function": "withdrawRewardPool(address,uint256)",
+      "function": "_send(address,uint256)",
       "code": [
-        "OysBioHolderStaking.withdrawRewardPool(address,uint256)",
+        "OysBioHolderStaking._send(address,uint256)",
         "(bool ok,) = to.call{value: amount}(\"\")"
       ],
-      "functionHash": "42b637b6e6437772",
+      "functionHash": "e447157f884f4536",
       "contractHash": "",
       "verdict": "intended",
       "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
@@ -1099,12 +1415,12 @@
       "confidence": "High",
       "file": "src/OysBioHolderStaking.sol",
       "contract": "OysBioHolderStaking",
-      "function": "_send(address,uint256)",
+      "function": "withdrawRewardPool(address,uint256)",
       "code": [
-        "OysBioHolderStaking._send(address,uint256)",
+        "OysBioHolderStaking.withdrawRewardPool(address,uint256)",
         "(bool ok,) = to.call{value: amount}(\"\")"
       ],
-      "functionHash": "e447157f884f4536",
+      "functionHash": "42b637b6e6437772",
       "contractHash": "",
       "verdict": "intended",
       "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
@@ -1121,25 +1437,31 @@
         "(bool ok,) = to.call{value: amount}(\"\")"
       ],
       "functionHash": "602fcf5fb53c7ab7",
-      "contractHash": "1bc458b70bfd24b5",
+      "contractHash": "75002185c6dbbbb7",
       "verdict": "intended",
       "reason": "Reached from submit (beneficiary and fee receiver are part of the hashed solution, so nobody can redirect a reward) and from withdraw (onlyAdmin, and only while paused or after the end). Both are nonReentrant."
     },
     {
-      "check": "incorrect-equality",
-      "impact": "Medium",
-      "confidence": "High",
+      "check": "reentrancy-eth",
+      "impact": "High",
+      "confidence": "Medium",
       "file": "src/OysBioMining.sol",
       "contract": "OysBioMining",
       "function": "submit(uint256,address,address,uint16,uint256)",
       "code": [
         "OysBioMining.submit(uint256,address,address,uint16,uint256)",
-        "uint256 used = f.day == day ? f.amount : 0"
+        "_send(beneficiary, paid)",
+        "(bool ok,) = to.call{value: amount}(\"\")",
+        "_send(feeRecipient, fee)",
+        "(bool ok,) = to.call{value: amount}(\"\")",
+        "_payGhai(ghaiOwed)",
+        "ghaiOwed -= amount",
+        "ghaiOwed += amount"
       ],
-      "functionHash": "9bbe2a50114a9f25",
-      "contractHash": "1bc458b70bfd24b5",
+      "functionHash": "6f445bcecfba16ed",
+      "contractHash": "75002185c6dbbbb7",
       "verdict": "no-harm",
-      "reason": "Compares two day numbers (block time divided by one day) for the free daily limit: on a new day the sum starts at 0 again. It is not a balance."
+      "reason": "The function is nonReentrant, and so is everything that reads or changes these numbers. The share was booked as owed before the person was paid, so also a view called during the payment sees the right totals; what is written after it is only the step from owed to sent."
     },
     {
       "check": "incorrect-equality",
@@ -1153,7 +1475,7 @@
         "seed == bytes32(0)"
       ],
       "functionHash": "392d558597ee29ff",
-      "contractHash": "1bc458b70bfd24b5",
+      "contractHash": "75002185c6dbbbb7",
       "verdict": "no-harm",
       "reason": "blockhash gives exactly 0 for a block outside its window of 256; that is the documented way to notice it."
     },
@@ -1163,29 +1485,13 @@
       "confidence": "High",
       "file": "src/OysBioMining.sol",
       "contract": "OysBioMining",
-      "function": "_roll(uint256)",
+      "function": "submit(uint256,address,address,uint16,uint256)",
       "code": [
-        "OysBioMining._roll(uint256)",
-        "cur == epoch"
+        "OysBioMining.submit(uint256,address,address,uint16,uint256)",
+        "uint256 used = f.day == day ? f.amount : 0"
       ],
-      "functionHash": "602c19f833032055",
-      "contractHash": "1bc458b70bfd24b5",
-      "verdict": "no-harm",
-      "reason": "Compares epoch numbers (and a counter with 0) to see whether a new epoch has begun. A skipped epoch is a different number as well and is handled in _retarget."
-    },
-    {
-      "check": "incorrect-equality",
-      "impact": "Medium",
-      "confidence": "High",
-      "file": "src/OysBioMining.sol",
-      "contract": "OysBioMining",
-      "function": "freeLeftToday(address)",
-      "code": [
-        "OysBioMining.freeLeftToday(address)",
-        "uint256 used = f.day == block.timestamp / 1 days ? f.amount : 0"
-      ],
-      "functionHash": "a8ffe541e9d59c9e",
-      "contractHash": "1bc458b70bfd24b5",
+      "functionHash": "b7c4efbf5daaaf5b",
+      "contractHash": "75002185c6dbbbb7",
       "verdict": "no-harm",
       "reason": "Compares two day numbers (block time divided by one day) for the free daily limit: on a new day the sum starts at 0 again. It is not a balance."
     },
@@ -1201,7 +1507,39 @@
         "return (target, e == epoch ? epochWeight : 0)"
       ],
       "functionHash": "e09746fdfc726023",
-      "contractHash": "1bc458b70bfd24b5",
+      "contractHash": "75002185c6dbbbb7",
+      "verdict": "no-harm",
+      "reason": "Compares epoch numbers (and a counter with 0) to see whether a new epoch has begun. A skipped epoch is a different number as well and is handled in _retarget."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "_roll(uint256)",
+      "code": [
+        "OysBioMining._roll(uint256)",
+        "cur == epoch"
+      ],
+      "functionHash": "602c19f833032055",
+      "contractHash": "75002185c6dbbbb7",
+      "verdict": "no-harm",
+      "reason": "Compares epoch numbers (and a counter with 0) to see whether a new epoch has begun. A skipped epoch is a different number as well and is handled in _retarget."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "_workOf(uint256)",
+      "code": [
+        "OysBioMining._workOf(uint256)",
+        "e == epoch || totalSolutions == 0"
+      ],
+      "functionHash": "e09746fdfc726023",
+      "contractHash": "75002185c6dbbbb7",
       "verdict": "no-harm",
       "reason": "Compares epoch numbers (and a counter with 0) to see whether a new epoch has begun. A skipped epoch is a different number as well and is handled in _retarget."
     },
@@ -1216,10 +1554,10 @@
         "OysBioMining.submit(uint256,address,address,uint16,uint256)",
         "reward == 0"
       ],
-      "functionHash": "9bbe2a50114a9f25",
-      "contractHash": "1bc458b70bfd24b5",
+      "functionHash": "b7c4efbf5daaaf5b",
+      "contractHash": "75002185c6dbbbb7",
       "verdict": "no-harm",
-      "reason": "The reward is the smaller of the fixed reward and the balance; 0 means that the pool is empty, and then no solution is taken. More coins only refill the pool."
+      "reason": "The reward is the smaller of the fixed reward and the pool (the balance without the waiting share of GHAI); 0 means that the pool is empty, and then no solution is taken. More coins only refill the pool."
     },
     {
       "check": "incorrect-equality",
@@ -1227,15 +1565,15 @@
       "confidence": "High",
       "file": "src/OysBioMining.sol",
       "contract": "OysBioMining",
-      "function": "_workOf(uint256)",
+      "function": "freeLeftToday(address)",
       "code": [
-        "OysBioMining._workOf(uint256)",
-        "e == epoch || totalSolutions == 0"
+        "OysBioMining.freeLeftToday(address)",
+        "uint256 used = f.day == block.timestamp / 1 days ? f.amount : 0"
       ],
-      "functionHash": "e09746fdfc726023",
-      "contractHash": "1bc458b70bfd24b5",
+      "functionHash": "a8ffe541e9d59c9e",
+      "contractHash": "75002185c6dbbbb7",
       "verdict": "no-harm",
-      "reason": "Compares epoch numbers (and a counter with 0) to see whether a new epoch has begun. A skipped epoch is a different number as well and is handled in _retarget."
+      "reason": "Compares two day numbers (block time divided by one day) for the free daily limit: on a new day the sum starts at 0 again. It is not a balance."
     },
     {
       "check": "missing-zero-check",
@@ -1254,6 +1592,28 @@
       "reason": "address(0) as booster shop stops new boosters; the comment of setBooster says so."
     },
     {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioMining.sol",
+      "contract": "OysBioMining",
+      "function": "submit(uint256,address,address,uint16,uint256)",
+      "code": [
+        "OysBioMining.submit(uint256,address,address,uint16,uint256)",
+        "_send(beneficiary, paid)",
+        "(bool ok,) = to.call{value: amount}(\"\")",
+        "_send(feeRecipient, fee)",
+        "(bool ok,) = to.call{value: amount}(\"\")",
+        "_payGhai(ghaiOwed)",
+        "ghaiPaid += amount",
+        "ghaiPaid -= amount"
+      ],
+      "functionHash": "6f445bcecfba16ed",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Counts what was sent to the GHAI pool, or takes it back when the pool refused. The function is nonReentrant."
+    },
+    {
       "check": "timestamp",
       "impact": "Low",
       "confidence": "Medium",
@@ -1280,7 +1640,7 @@
         "OysBioMining.submit(uint256,address,address,uint16,uint256)",
         "uint256 used = f.day == day ? f.amount : 0"
       ],
-      "functionHash": "9bbe2a50114a9f25",
+      "functionHash": "b7c4efbf5daaaf5b",
       "contractHash": "",
       "verdict": "intended",
       "reason": "Only the day number of the free daily limit. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours. Work and difficulty use block numbers."
@@ -1291,11 +1651,11 @@
       "confidence": "High",
       "file": "src/OysBioMining.sol",
       "contract": "OysBioMining",
-      "function": "constructor(address,address,OysBioMining.Config)",
+      "function": "constructor(address,address,OysBioMining.Config,address)",
       "code": [
-        "OysBioMining.constructor(address,address,OysBioMining.Config)"
+        "OysBioMining.constructor(address,address,OysBioMining.Config,address)"
       ],
-      "functionHash": "772cfdc43d76cdef",
+      "functionHash": "80c9af1b088fbfb2",
       "contractHash": "",
       "verdict": "style",
       "reason": "One check per setting, one after the other."
@@ -1310,7 +1670,7 @@
       "code": [
         "OysBioMining.submit(uint256,address,address,uint16,uint256)"
       ],
-      "functionHash": "9bbe2a50114a9f25",
+      "functionHash": "b7c4efbf5daaaf5b",
       "contractHash": "",
       "verdict": "style",
       "reason": "Most branches are checks that revert, in a fixed order. Splitting the function would spread one decision over several places."
@@ -3053,23 +3413,6 @@
       "confidence": "High",
       "file": "src/OysBioRelease.sol",
       "contract": "OysBioRelease",
-      "function": "_take(OysBioRelease.Position,OysBioRelease.Request,uint256)",
-      "code": [
-        "OysBioRelease._take(OysBioRelease.Position,OysBioRelease.Request,uint256)",
-        "waiting[p.kind == Kind.Sale ? 0 : 1] -= amount"
-      ],
-      "functionHash": "af8082c650424480",
-      "contractHash": "d8ee2a20aaf9c8b5",
-      "verdict": "no-harm",
-      "reason": "Compares the kind of a position (a fixed list of three values) to choose which of two sums to reduce. It is not a balance.",
-      "sometimes": true
-    },
-    {
-      "check": "incorrect-equality",
-      "impact": "Medium",
-      "confidence": "High",
-      "file": "src/OysBioRelease.sol",
-      "contract": "OysBioRelease",
       "function": "_process(uint256)",
       "code": [
         "OysBioRelease._process(uint256)",
@@ -3536,6 +3879,26 @@
       "reason": "The name is fixed by the interface it belongs to (Uniswap V2 router, EIP-712 / ERC-2612, privacy pool)."
     },
     {
+      "check": "reentrancy-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioValidatorStaking.sol",
+      "contract": "OysBioValidatorStaking",
+      "function": "claim()",
+      "code": [
+        "OysBioValidatorStaking.claim()",
+        "_send(msg.sender, paid)",
+        "(bool ok,) = to.call{value: amount}(\"\")",
+        "_payGhai(ghaiOwed)",
+        "ghaiOwed -= amount",
+        "ghaiOwed += amount"
+      ],
+      "functionHash": "3f44191d038d7c12",
+      "contractHash": "d5bbfd84b9caff61",
+      "verdict": "no-harm",
+      "reason": "The function is nonReentrant, and so is everything that reads or changes these numbers. The share was booked as owed before the person was paid, so also a view called during the payment sees the right totals; what is written after it is only the step from owed to sent."
+    },
+    {
       "check": "incorrect-equality",
       "impact": "Medium",
       "confidence": "High",
@@ -3546,10 +3909,30 @@
         "OysBioValidatorStaking.claim()",
         "paid == 0"
       ],
-      "functionHash": "976962bd3b805a3a",
-      "contractHash": "fb1936eedf4d5cbf",
+      "functionHash": "976b4112e92eeff9",
+      "contractHash": "d5bbfd84b9caff61",
       "verdict": "no-harm",
       "reason": "The payment is the smaller of the reward owed and the pool; 0 means that the pool is empty. More coins only refill the pool."
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioValidatorStaking.sol",
+      "contract": "OysBioValidatorStaking",
+      "function": "claim()",
+      "code": [
+        "OysBioValidatorStaking.claim()",
+        "_send(msg.sender, paid)",
+        "(bool ok,) = to.call{value: amount}(\"\")",
+        "_payGhai(ghaiOwed)",
+        "ghaiPaid += amount",
+        "ghaiPaid -= amount"
+      ],
+      "functionHash": "3f44191d038d7c12",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Counts what was sent to the GHAI pool, or takes it back when the pool refused. The function is nonReentrant."
     },
     {
       "check": "timestamp",
@@ -3557,12 +3940,62 @@
       "confidence": "Medium",
       "file": "src/OysBioValidatorStaking.sol",
       "contract": "OysBioValidatorStaking",
-      "function": "requestExit()",
+      "function": "slash(address,uint256,string)",
       "code": [
-        "OysBioValidatorStaking.requestExit()",
-        "v.status != Status.Pending && block.timestamp < v.lockUntil"
+        "OysBioValidatorStaking.slash(address,uint256,string)",
+        "_slashWindowStart[operator] == 0 || block.timestamp >= _slashWindowStart[operator] + SLASH_WINDOW"
       ],
-      "functionHash": "7defcd9cb360f42d",
+      "functionHash": "f24783d5fa1ba090",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioValidatorStaking.sol",
+      "contract": "OysBioValidatorStaking",
+      "function": "withdrawRewardPool(address,uint256)",
+      "code": [
+        "OysBioValidatorStaking.withdrawRewardPool(address,uint256)",
+        "amount > free",
+        "uint256 free = pool > reserved ? pool - reserved : 0"
+      ],
+      "functionHash": "5c07d4646f9f2282",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioValidatorStaking.sol",
+      "contract": "OysBioValidatorStaking",
+      "function": "claim()",
+      "code": [
+        "OysBioValidatorStaking.claim()",
+        "paid == 0",
+        "paid = owed < pool ? owed : pool"
+      ],
+      "functionHash": "976b4112e92eeff9",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "The payment is the smaller of the reward owed and the pool. The reward depends on the time in the active set; seconds more or less only change it by that much."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioValidatorStaking.sol",
+      "contract": "OysBioValidatorStaking",
+      "function": "_accrued(OysBioValidatorStaking.Validator)",
+      "code": [
+        "OysBioValidatorStaking._accrued(OysBioValidatorStaking.Validator)",
+        "v.status != Status.Active || block.timestamp <= v.lastAccrual"
+      ],
+      "functionHash": "26f16d9490277fe3",
       "contractHash": "",
       "verdict": "intended",
       "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
@@ -3589,38 +4022,6 @@
       "confidence": "Medium",
       "file": "src/OysBioValidatorStaking.sol",
       "contract": "OysBioValidatorStaking",
-      "function": "relock(uint256)",
-      "code": [
-        "OysBioValidatorStaking.relock(uint256)",
-        "until < v.lockUntil"
-      ],
-      "functionHash": "1c8b6e0252765eaa",
-      "contractHash": "",
-      "verdict": "intended",
-      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
-    },
-    {
-      "check": "timestamp",
-      "impact": "Low",
-      "confidence": "Medium",
-      "file": "src/OysBioValidatorStaking.sol",
-      "contract": "OysBioValidatorStaking",
-      "function": "slash(address,uint256,string)",
-      "code": [
-        "OysBioValidatorStaking.slash(address,uint256,string)",
-        "_slashWindowStart[operator] == 0 || block.timestamp >= _slashWindowStart[operator] + SLASH_WINDOW"
-      ],
-      "functionHash": "f24783d5fa1ba090",
-      "contractHash": "",
-      "verdict": "intended",
-      "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
-    },
-    {
-      "check": "timestamp",
-      "impact": "Low",
-      "confidence": "Medium",
-      "file": "src/OysBioValidatorStaking.sol",
-      "contract": "OysBioValidatorStaking",
       "function": "_rewarded(uint256)",
       "code": [
         "OysBioValidatorStaking._rewarded(uint256)",
@@ -3637,12 +4038,12 @@
       "confidence": "Medium",
       "file": "src/OysBioValidatorStaking.sol",
       "contract": "OysBioValidatorStaking",
-      "function": "_accrued(OysBioValidatorStaking.Validator)",
+      "function": "relock(uint256)",
       "code": [
-        "OysBioValidatorStaking._accrued(OysBioValidatorStaking.Validator)",
-        "v.status != Status.Active || block.timestamp <= v.lastAccrual"
+        "OysBioValidatorStaking.relock(uint256)",
+        "until < v.lockUntil"
       ],
-      "functionHash": "26f16d9490277fe3",
+      "functionHash": "1c8b6e0252765eaa",
       "contractHash": "",
       "verdict": "intended",
       "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
@@ -3653,13 +4054,12 @@
       "confidence": "Medium",
       "file": "src/OysBioValidatorStaking.sol",
       "contract": "OysBioValidatorStaking",
-      "function": "withdrawRewardPool(address,uint256)",
+      "function": "requestExit()",
       "code": [
-        "OysBioValidatorStaking.withdrawRewardPool(address,uint256)",
-        "amount > free",
-        "uint256 free = pool > reserved ? pool - reserved : 0"
+        "OysBioValidatorStaking.requestExit()",
+        "v.status != Status.Pending && block.timestamp < v.lockUntil"
       ],
-      "functionHash": "5c07d4646f9f2282",
+      "functionHash": "7defcd9cb360f42d",
       "contractHash": "",
       "verdict": "intended",
       "reason": "Rewards count per second and locks last days to years. A block time is set by the validator that seals the block and checked by the others, so it can be moved by seconds, not by hours."
@@ -3670,11 +4070,11 @@
       "confidence": "High",
       "file": "src/OysBioValidatorStaking.sol",
       "contract": "OysBioValidatorStaking",
-      "function": "constructor(address,address,address,address,uint256,uint256,uint256,uint256,uint256[],uint256[])",
+      "function": "constructor(address,address,address,address,uint256,uint256,uint256,uint256,uint256[],uint256[],address)",
       "code": [
-        "OysBioValidatorStaking.constructor(address,address,address,address,uint256,uint256,uint256,uint256,uint256[],uint256[])"
+        "OysBioValidatorStaking.constructor(address,address,address,address,uint256,uint256,uint256,uint256,uint256[],uint256[],address)"
       ],
-      "functionHash": "00391b7798ddb439",
+      "functionHash": "78b78abf3a1ffb11",
       "contractHash": "",
       "verdict": "style",
       "reason": "One check per setting, one after the other."
@@ -3878,6 +4278,23 @@
       "contractHash": "",
       "verdict": "intended",
       "reason": "One new token number per token. A batch has at most 500 (MAX_PER_TX), and the owner of the collection pays the gas."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_take(OysBioRelease.Position,OysBioRelease.Request,uint256)",
+      "code": [
+        "OysBioRelease._take(OysBioRelease.Position,OysBioRelease.Request,uint256)",
+        "waiting[p.kind == Kind.Sale ? 0 : 1] -= amount"
+      ],
+      "functionHash": "af8082c650424480",
+      "contractHash": "d8ee2a20aaf9c8b5",
+      "verdict": "no-harm",
+      "reason": "Compares the kind of a position (a fixed list of three values) to choose which of two sums to reduce. It is not a balance.",
+      "sometimes": true
     }
   ]
 }

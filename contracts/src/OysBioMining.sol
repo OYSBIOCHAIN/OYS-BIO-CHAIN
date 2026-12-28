@@ -2,7 +2,7 @@
 pragma solidity 0.8.38;
 
 import {Math} from "oz54/utils/math/Math.sol";
-import {ReentrancyGuard} from "oz54/utils/ReentrancyGuard.sol";
+import {OysBioGhaiShare} from "./OysBioGhaiShare.sol";
 
 /// @title OysBio proof-of-work mining
 /// @notice Pays native OYS from a funded pool to whoever finds a hash at or below the current
@@ -31,8 +31,13 @@ import {ReentrancyGuard} from "oz54/utils/ReentrancyGuard.sol";
 /// while. Boosted solutions count with their weight in the difficulty rule, so boosters shift
 /// rewards between miners and never raise what the pool pays per epoch. A booster earns nothing
 /// without mining.
-contract OysBioMining is ReentrancyGuard {
-    string public constant VERSION = "1.2.0";
+///
+/// A quarter of every reward goes to the GHAI pool (OysBioGhaiShare). It is taken from the whole reward first; the relayer's
+/// fee is a part of what is left, so a miner who names a second address of their own as the relayer saves nothing.
+/// `baseReward`, `freeDailyCap`, the schedule and `totalPaid` count the whole reward; `minedBy` and the event `Mined` show
+/// what the miner and the relayer received.
+contract OysBioMining is OysBioGhaiShare {
+    string public constant VERSION = "1.3.0";
 
     /// @dev A solution may still use the previous epoch's challenge, so the seed block of that
     /// epoch must stay inside the 256-block BLOCKHASH window: 2 * 120 + 1 < 256.
@@ -96,6 +101,7 @@ contract OysBioMining is ReentrancyGuard {
     /// @notice Block in which `epoch` had no room left for another solution (0 if it did not).
     uint256 public epochFullAt;
     uint256 public totalSolutions;
+    /// @notice Whole rewards paid: what miners and relayers received and the part of GHAI.
     uint256 public totalPaid;
     mapping(address => uint256) public minedBy;
     mapping(address => uint256) public solutionsBy;
@@ -137,6 +143,7 @@ contract OysBioMining is ReentrancyGuard {
     error EpochFull(uint256 epoch);
     error MiningEnded(uint256 lastEpoch);
     error PoolEmpty();
+    error NotEnoughPool(uint256 requested, uint256 available);
     error FeeTooHigh(uint256 feeBps, uint256 max);
     error FeeWithoutRecipient();
     error PaymentFailed(address to);
@@ -148,7 +155,7 @@ contract OysBioMining is ReentrancyGuard {
     error BadBoost(uint256 bps, uint256 until);
     error DailyLimit(address account, uint256 cap);
 
-    constructor(address admin_, address guardian_, Config memory c) payable {
+    constructor(address admin_, address guardian_, Config memory c, address ghaiPool_) payable OysBioGhaiShare(ghaiPool_) {
         if (admin_ == address(0) || guardian_ == address(0)) revert ZeroAddress();
         uint256 start = c.startBlock == 0 ? block.number : c.startBlock;
         if (start < block.number) revert BadConfig("startBlock");
@@ -226,6 +233,18 @@ contract OysBioMining is ReentrancyGuard {
         return used >= freeDailyCap ? 0 : freeDailyCap - used;
     }
 
+    /// @notice OYS available for rewards: the balance without what is already owed to the GHAI pool.
+    function rewardPool() public view returns (uint256) {
+        return address(this).balance - ghaiOwed;
+    }
+
+    /// @notice What one solution of `account` pays now, with its booster and as far as the pool allows: the whole reward, the
+    /// part of the account (a relayer's fee comes out of it) and the part of GHAI.
+    function rewardFor(address account) external view returns (uint256 reward, uint256 toAccount, uint256 toGhai) {
+        reward = Math.min((rewardOf(currentEpoch()) * boostOf(account)) / ONE, rewardPool());
+        (toAccount, toGhai) = splitReward(reward);
+    }
+
     /// @notice First block after mining has ended.
     function endBlock() public view returns (uint256) {
         return startBlock + durationEpochs * epochBlocks;
@@ -237,8 +256,8 @@ contract OysBioMining is ReentrancyGuard {
     }
 
     /// @notice Everything a miner needs for the current epoch: its number, challenge and target,
-    /// the weight it already paid (basis points of one solution), the unboosted reward (limited by
-    /// the pool) and its last block.
+    /// the weight it already paid (basis points of one solution), the whole unboosted reward (limited by
+    /// the pool, before the split) and its last block.
     function work()
         external
         view
@@ -247,7 +266,7 @@ contract OysBioMining is ReentrancyGuard {
         e = currentEpoch();
         challenge = challengeOf(e);
         (currentTarget, weight) = _workOf(e);
-        reward = Math.min(rewardOf(e), address(this).balance);
+        reward = Math.min(rewardOf(e), rewardPool());
         lastBlock = startBlock + (e + 1) * epochBlocks - 1;
     }
 
@@ -259,7 +278,8 @@ contract OysBioMining is ReentrancyGuard {
     // ---------------------------------------------------------------- mining
 
     /// @notice Submit a solution found for epoch `e` (the current or the previous epoch). Pays the
-    /// reward, times the beneficiary's booster, to `beneficiary`, minus `feeBps` of it to `feeRecipient`.
+    /// reward, times the beneficiary's booster: a quarter to the GHAI pool, and of the rest `feeBps` to `feeRecipient` and
+    /// everything else to `beneficiary`. Returns what the beneficiary received.
     function submit(uint256 e, address beneficiary, address feeRecipient, uint16 feeBps, uint256 nonce)
         external
         nonReentrant
@@ -280,7 +300,7 @@ contract OysBioMining is ReentrancyGuard {
         uint256 room = maxPerEpoch * ONE;
         uint256 weight = epochWeight + boost;
         if (weight > room) revert EpochFull(cur);
-        uint256 reward = Math.min((baseReward * boost) / ONE, address(this).balance);
+        uint256 reward = Math.min((baseReward * boost) / ONE, rewardPool());
         if (reward == 0) revert PoolEmpty();
         if (boost == ONE && freeDailyCap != 0) {
             uint256 day = block.timestamp / 1 days;
@@ -299,14 +319,20 @@ contract OysBioMining is ReentrancyGuard {
         if (room - weight < ONE) epochFullAt = block.number;
         totalSolutions += 1;
         totalPaid += reward;
-        uint256 fee = (reward * feeBps) / 10_000;
-        paid = reward - fee;
+        paid = _takeShare(beneficiary, reward);
+        uint256 fee = (paid * feeBps) / 10_000;
+        paid -= fee;
         minedBy[beneficiary] += paid;
         solutionsBy[beneficiary] += 1;
         emit Mined(cur, beneficiary, feeRecipient, paid, fee, digest, target, boost);
 
         _send(beneficiary, paid);
         if (fee != 0) _send(feeRecipient, fee);
+        _payGhai(ghaiOwed);
+    }
+
+    function _allRewards() internal view override returns (uint256) {
+        return totalPaid;
     }
 
     function _workOf(uint256 e) private view returns (uint256 t, uint256 weight) {
@@ -400,10 +426,13 @@ contract OysBioMining is ReentrancyGuard {
     }
 
     /// @notice Moves pool money out, only while mining is paused (for a new version or a fix) or
-    /// after it has ended (the rest of the pool goes back, for example to the Ecosystem Safe).
+    /// after it has ended (the rest of the pool goes back, for example to the Ecosystem Safe). What is owed to the GHAI pool
+    /// stays here for it.
     function withdraw(address payable to, uint256 amount) external onlyAdmin nonReentrant {
         if (!paused && block.number < endBlock()) revert NotPaused();
         if (to == address(0)) revert ZeroAddress();
+        uint256 pool = rewardPool();
+        if (amount > pool) revert NotEnoughPool(amount, pool);
         emit Withdrawn(to, amount);
         _send(to, amount);
     }

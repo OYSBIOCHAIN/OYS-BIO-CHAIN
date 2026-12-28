@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.38;
 
-import {ReentrancyGuard} from "oz54/utils/ReentrancyGuard.sol";
+import {OysBioGhaiShare} from "./OysBioGhaiShare.sol";
 
 /// @title OysBio validator staking
 /// @notice A new validator locks at least `minStake` OYS here as its entry ticket and bond. The PT
@@ -31,8 +31,12 @@ import {ReentrancyGuard} from "oz54/utils/ReentrancyGuard.sol";
 ///
 /// Clique cannot read this contract: activation and removal here follow the validator votes on the
 /// chain, which the registrar and the explorer check against the signer set.
-contract OysBioValidatorStaking is ReentrancyGuard {
-    string public constant VERSION = "1.4.0";
+///
+/// A quarter of every reward goes to the GHAI pool when it is paid (OysBioGhaiShare). A stake is never cut, also not when it is
+/// returned or slashed. The rates, `owed`, `claimed` and `totalRewardsPaid` count the whole reward: a term of 20% pays the
+/// validator 15% and GHAI 5%. `rewardsOf` and `splitReward` give both parts.
+contract OysBioValidatorStaking is OysBioGhaiShare {
+    string public constant VERSION = "1.5.0";
     uint256 public constant SLASH_WINDOW = 7 days; // ST-1
     uint256 public constant YEAR = 365 days;
     uint256 public constant MAX_APR_BPS = 5000;
@@ -68,8 +72,8 @@ contract OysBioValidatorStaking is ReentrancyGuard {
         uint64 lockUntil; // set at activation: activation time + the term
         uint8 term;
         uint256 stake;
-        uint256 owed;
-        uint256 claimed;
+        uint256 owed; // before the split
+        uint256 claimed; // whole rewards paid so far: the part of the validator and the part of GHAI
         uint256 slashed;
         string name;
     }
@@ -95,7 +99,7 @@ contract OysBioValidatorStaking is ReentrancyGuard {
     mapping(address => uint256) private _activeIndex; // index + 1
     uint256 public pendingCount;
     uint256 public totalLocked;
-    uint256 public totalRewardsPaid;
+    uint256 public totalRewardsPaid; // whole rewards: the part of the validators and the part of GHAI
     // appended in 1.3.0 (storage stays additive)
     mapping(address => uint256) private _operatorIndex; // index + 1 in _operators
     // appended for ST-3 / ST-1 (storage stays additive)
@@ -117,6 +121,7 @@ contract OysBioValidatorStaking is ReentrancyGuard {
     event Unjailed(address indexed operator);
     event ExitRequested(address indexed operator, address indexed by, uint256 unlockAt, string reason);
     event Withdrawn(address indexed operator, uint256 amount);
+    /// @dev `amount` is the whole reward; RewardSplit, in the same transaction, has both parts.
     event RewardsClaimed(address indexed operator, uint256 amount, uint256 stillOwed);
     event Slashed(address indexed operator, uint256 amount, string reason);
     event TermAprChanged(uint256 indexed term, uint256 oldBps, uint256 newBps);
@@ -163,8 +168,9 @@ contract OysBioValidatorStaking is ReentrancyGuard {
         uint256 unbondingPeriod_,
         uint256 rewardCap_,
         uint256[] memory termDurations_,
-        uint256[] memory termAprs_
-    ) payable {
+        uint256[] memory termAprs_,
+        address ghaiPool_
+    ) payable OysBioGhaiShare(ghaiPool_) {
         if (admin_ == address(0) || registrar_ == address(0) || guardian_ == address(0) || treasury_ == address(0)) revert ZeroAddress();
         if (minStake_ == 0) revert BadConfig("minStake");
         if (maxValidators_ == 0 || maxValidators_ > MAX_VALIDATORS_LIMIT) revert BadConfig("maxValidators");
@@ -211,9 +217,16 @@ contract OysBioValidatorStaking is ReentrancyGuard {
 
     // ---------------------------------------------------------------- views
 
-    /// @notice Money available for rewards: everything above the locked stakes.
+    /// @notice Money available for rewards: everything above the locked stakes and above what is already owed to the GHAI pool.
     function rewardPool() public view returns (uint256) {
-        return address(this).balance - totalLocked;
+        return address(this).balance - totalLocked - ghaiOwed;
+    }
+
+    /// @notice The rewards of a validator that are not paid yet: the whole reward, the part of the validator, the part of GHAI.
+    function rewardsOf(address operator) external view returns (uint256 reward, uint256 toAccount, uint256 toGhai) {
+        Validator memory v = _v[operator];
+        reward = v.owed + _accrued(v);
+        (toAccount, toGhai) = splitReward(reward);
     }
 
     function validator(address operator) external view returns (Validator memory v, uint256 pendingRewards) {
@@ -318,7 +331,8 @@ contract OysBioValidatorStaking is ReentrancyGuard {
     }
 
     /// @notice Same as register, but reverts if the term's rate at execution is below `minAprBps`
-    /// (caller bound, OYS-857): the rate cannot be lowered between signing and execution.
+    /// (caller bound, OYS-857): the rate cannot be lowered between signing and execution. `minAprBps` is the whole rate,
+    /// before the split: 2000 for a term of 20%, of which the validator gets 15%.
     function register(address signer, string calldata name, uint256 term, uint256 minAprBps) external payable nonReentrant {
         if (term < _termApr.length && _termApr[term] < minAprBps) revert AprBelowMinimum(_termApr[term], minAprBps);
         _minApr[msg.sender] = minAprBps; // ST-3: rewards start at activate, so the bound is checked there too
@@ -416,7 +430,8 @@ contract OysBioValidatorStaking is ReentrancyGuard {
         _send(msg.sender, amount);
     }
 
-    /// @notice Pays the rewards earned so far, as far as the reward pool allows; the rest stays owed.
+    /// @notice Pays the rewards earned so far, as far as the reward pool allows; the rest stays owed. Three quarters go to the
+    /// validator, a quarter to the GHAI pool. Returns what the validator received.
     function claim() external nonReentrant returns (uint256 paid) {
         Validator storage v = _v[msg.sender];
         _settle(v);
@@ -430,7 +445,13 @@ contract OysBioValidatorStaking is ReentrancyGuard {
         totalRewardsPaid += paid;
         _dropIfDone(msg.sender, v);
         emit RewardsClaimed(msg.sender, paid, owed - paid);
+        paid = _takeShare(msg.sender, paid);
         _send(msg.sender, paid);
+        _payGhai(ghaiOwed);
+    }
+
+    function _allRewards() internal view override returns (uint256) {
+        return totalRewardsPaid;
     }
 
     // ---------------------------------------------------------------- registrar (PT)

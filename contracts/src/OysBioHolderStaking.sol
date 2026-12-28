@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.38;
 
-import {ReentrancyGuard} from "oz54/utils/ReentrancyGuard.sol";
+import {OysBioGhaiShare} from "./OysBioGhaiShare.sol";
 
 /// @title OysBio holder staking ("Stake & earn")
 /// @notice Any OYS holder stakes native OYS in a plan and earns the plan's yearly rate on it, counted
 /// per second from block times: for example a flexible plan (unstake any time) at 7% and a 1-year
 /// lock at 10%. The rate is fixed for the position when it is opened; a later rate change applies only
 /// to new positions. Rewards come from a reward pool kept apart from the stakes (the Holder staking
-/// rewards allocation, funded through its timelock): `rewardPool() = balance - totalStaked`, so a stake
+/// rewards allocation, funded through its timelock): `rewardPool() = balance - totalStaked - ghaiOwed`, so a stake
 /// never pays a reward and the admin can only withdraw what lies above the stakes and the rewards already
 /// earned, booked or not (OYS-268: `reservedRewards()` adds the rewards earned since each position was
 /// last booked, kept as a running sum so no loop over the stakers is needed). What the pool cannot pay stays owed to the staker and is paid once the pool is funded.
 /// The guardian can pause new stakes; unstaking and claiming always work. The admin (the 48-hour
 /// timelock) can end the rewards with at least 30 days of notice, and never before the end of any lock.
-contract OysBioHolderStaking is ReentrancyGuard {
-    string public constant VERSION = "1.2.1";
+///
+/// A quarter of every reward goes to the GHAI pool when it is paid (OysBioGhaiShare); the stake is never cut. The rate of a
+/// plan, `owed`, `pending`, `totalOwed` and `totalPaid` count the whole reward: a plan of 12% pays the staker 9% and GHAI 3%.
+/// `rewardsOf` and `splitReward` give both parts.
+contract OysBioHolderStaking is OysBioGhaiShare {
+    string public constant VERSION = "1.3.0";
     uint256 public constant YEAR = 365 days;
     uint256 public constant MAX_APR_BPS = 3000;
     uint256 public constant MAX_LOCK = 5 * 365 days;
@@ -30,7 +34,7 @@ contract OysBioHolderStaking is ReentrancyGuard {
 
     struct Position {
         uint128 amount; // stake still in the position (0 once unstaked)
-        uint128 owed; // rewards earned and not yet paid
+        uint128 owed; // rewards earned and not yet paid, before the split
         uint64 start;
         uint64 lockUntil;
         uint64 lastAccrual;
@@ -46,7 +50,7 @@ contract OysBioHolderStaking is ReentrancyGuard {
     uint256 public maxTotalStaked;
     uint256 public totalStaked;
     uint256 public totalOwed;
-    uint256 public totalPaid;
+    uint256 public totalPaid; // whole rewards: the part of the stakers and the part of GHAI
     uint256 public rewardsEnd; // 0 = rewards run until the admin sets an end
     uint256 public maxLockUntil;
     // Running sums over the open positions, so the rewards earned but not yet booked can be counted
@@ -60,6 +64,7 @@ contract OysBioHolderStaking is ReentrancyGuard {
 
     event Staked(address indexed account, uint256 indexed id, uint256 plan, uint256 amount, uint256 aprBps, uint256 lockUntil);
     event Unstaked(address indexed account, uint256 indexed id, uint256 amount);
+    /// @dev `amount` is the whole reward; RewardSplit, in the same transaction, has both parts.
     event RewardsPaid(address indexed account, uint256 indexed id, uint256 amount, uint256 stillOwed);
     event RewardsFunded(address indexed from, uint256 amount);
     event PlanChanged(uint256 indexed plan, uint256 lockSeconds, uint256 aprBps, bool open);
@@ -92,7 +97,9 @@ contract OysBioHolderStaking is ReentrancyGuard {
         _;
     }
 
-    constructor(address admin_, address guardian_, uint256 minStake_, uint256 maxTotalStaked_, uint64[] memory locks, uint16[] memory aprs) {
+    constructor(address admin_, address guardian_, uint256 minStake_, uint256 maxTotalStaked_, uint64[] memory locks, uint16[] memory aprs, address ghaiPool_)
+        OysBioGhaiShare(ghaiPool_)
+    {
         if (admin_ == address(0) || guardian_ == address(0)) revert ZeroAddress();
         if (minStake_ == 0 || maxTotalStaked_ < minStake_) revert BadConfig("limits");
         if (locks.length == 0 || locks.length != aprs.length || locks.length > 8) revert BadConfig("plans");
@@ -119,6 +126,7 @@ contract OysBioHolderStaking is ReentrancyGuard {
     }
 
     /// @notice Same as stake, but reverts if the plan's rate at execution is below `minAprBps` (caller bound, OYS-857).
+    /// `minAprBps` is the whole rate, before the split: 1200 for a plan of 12%, of which the staker gets 9%.
     function stake(uint256 plan, uint256 minAprBps) external payable nonReentrant returns (uint256 id) {
         if (plan < _plans.length && _plans[plan].aprBps < minAprBps) revert AprBelowMinimum(_plans[plan].aprBps, minAprBps);
         return _stake(plan);
@@ -156,15 +164,18 @@ contract OysBioHolderStaking is ReentrancyGuard {
         emit Staked(msg.sender, id, plan, msg.value, p.aprBps, lockUntil);
     }
 
-    /// @notice Pays the rewards earned so far (as far as the pool allows; the rest stays owed).
+    /// @notice Pays the rewards earned so far (as far as the pool allows; the rest stays owed): three quarters to the staker,
+    /// a quarter to the GHAI pool. Returns what the staker received.
     function claim(uint256 id) external nonReentrant returns (uint256 paid) {
         Position storage p = _position(msg.sender, id);
         _accrue(p);
         paid = _takeRewards(msg.sender, id, p);
         _send(msg.sender, paid);
+        if (paid != 0) _payGhai(ghaiOwed);
     }
 
-    /// @notice Returns the stake once the lock has ended (a flexible plan has no lock) and pays the rewards.
+    /// @notice Returns the stake once the lock has ended (a flexible plan has no lock), always in full, and pays the
+    /// rewards like `claim`.
     function unstake(uint256 id) external nonReentrant returns (uint256 amount) {
         Position storage p = _position(msg.sender, id);
         if (p.closed) revert AlreadyUnstaked(id);
@@ -181,6 +192,7 @@ contract OysBioHolderStaking is ReentrancyGuard {
         totalStaked -= amount;
         emit Unstaked(msg.sender, id, amount);
         _send(msg.sender, amount + paid);
+        if (paid != 0) _payGhai(ghaiOwed);
     }
 
     // ---- views ----
@@ -195,9 +207,16 @@ contract OysBioHolderStaking is ReentrancyGuard {
         for (uint256 i; i < list.length; ++i) pending[i] = list[i].owed + _earned(list[i]);
     }
 
-    /// @notice OYS available for rewards: the balance above the stakes.
+    /// @notice The rewards of one position that are not paid yet: the whole reward, the part of the staker, the part of GHAI.
+    function rewardsOf(address account, uint256 id) external view returns (uint256 reward, uint256 toAccount, uint256 toGhai) {
+        Position storage p = _position(account, id);
+        reward = p.owed + _earned(p);
+        (toAccount, toGhai) = splitReward(reward);
+    }
+
+    /// @notice OYS available for rewards: the balance above the stakes and above what is already owed to the GHAI pool.
     function rewardPool() public view returns (uint256) {
-        return address(this).balance - totalStaked;
+        return address(this).balance - totalStaked - ghaiOwed;
     }
 
     /// @notice Rewards earned by open positions since they were last booked (rounded up, so the
@@ -326,14 +345,20 @@ contract OysBioHolderStaking is ReentrancyGuard {
         }
     }
 
-    /// @dev Books the rewards the pool can pay now; the caller sends them after all state changes.
-    function _takeRewards(address account, uint256 id, Position storage p) private returns (uint256 pay) {
+    function _allRewards() internal view override returns (uint256) {
+        return totalPaid;
+    }
+
+    /// @dev Books the rewards the pool can pay now and returns the part of the staker; the caller sends it after all state
+    /// changes, and then the part of GHAI.
+    function _takeRewards(address account, uint256 id, Position storage p) private returns (uint256 toAccount) {
         uint256 pool = rewardPool();
-        pay = p.owed < pool ? p.owed : pool;
+        uint256 pay = p.owed < pool ? p.owed : pool;
         if (pay > 0) {
             p.owed -= uint128(pay);
             totalOwed -= pay;
             totalPaid += pay;
+            toAccount = _takeShare(account, pay);
         }
         emit RewardsPaid(account, id, pay, p.owed);
     }
