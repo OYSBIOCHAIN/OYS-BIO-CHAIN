@@ -1032,8 +1032,8 @@
     "screenGuardian": "0xE2F38AbaA2464B5624cD3dbC3E57CcC56dD9BCA2",
     "config": {
       "minimumDeposit": "10000000000000000",
-      "vettingFeeBPS": 0,
-      "maxRelayFeeBPS": 500
+      "vettingFeeBPS": 500,
+      "maxRelayFeeBPS": 0
     },
     "source": {
       "upstream": "https://github.com/0xbow-io/privacy-pools-core",
