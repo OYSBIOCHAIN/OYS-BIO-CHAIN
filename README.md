@@ -2,6 +2,8 @@
   <a href="https://oys.bio"><img src=".github/assets/oys-bio-chain-github-banner.png" alt="OYS BIO CHAIN: the EVM network of OYS. A block every three seconds." width="100%"></a>
 </p>
 
+<h3 align="center">$OYS - Powering a healthier world</h3>
+
 <p align="center">
   <a href="https://docs.oys.bio/downloads"><img src=".github/assets/pill-download.png" alt="Download the node" height="40"></a>&nbsp;
   <a href="https://explorer.oys.bio"><img src=".github/assets/pill-explorer.png" alt="Explorer" height="40"></a>&nbsp;
