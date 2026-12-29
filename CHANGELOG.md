@@ -5,7 +5,19 @@ Notable changes to OysBio Chain: the node, the network rules and the components 
 
 ## Node and network rules
 
-### 1.6.5 — 2026-12-26 (current on both networks)
+### 1.6.6 — 2026-12-29 (current on both networks, required)
+
+- A second allocation change: at the end of Mainnet block 957,300 every node moved 1,160,001 OYS once, so that the vesting
+  contracts hold round amounts: 1,000,000 from the team contract to the public sale contract, 160,000 of the validator
+  staking rewards from their timelock into their vesting contract, and 1 from the multisig of the liquidity to the fee
+  vault. At Testnet block 1,056,000 the same happened with 1,161 test coins. The total supply is still 100,000,000 OYS, no
+  other account changed, and every vesting contract kept its dates. The list is in `params/oysbio_allocations.go`.
+- Every node needs this release: older ones stop at Mainnet block 957,299 or Testnet block 1,055,999. A node that is
+  upgraded late goes on by itself. The blocks are part of the fork ID.
+- Linux amd64 binary sha256 `531f10186af67431096ab01a0e99c986dc5c02e4232664b7506705cdb7bd12fe`, rebuilt from
+  `oysbio-source-1.6.6.tar.gz` ([notes](release/notes/1.6.6.md)).
+
+### 1.6.5 — 2026-12-26
 
 - The lock that a validator keeps for hybrid finality now carries a line (an epoch and a random number), in its database and
   in `oysbio-validator-lock.json` beside it. A database copy put back beside a lock of another line is no longer trusted: the

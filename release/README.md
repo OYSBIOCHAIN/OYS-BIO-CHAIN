@@ -70,9 +70,10 @@ A validator leaves the same way, with `vote remove 0x<address>`.
 
 ## Current release
 
-Both networks run release 1.6.5 (Linux amd64 binary sha256
-`743b35d10a1afe403e2d656f7ac68ebe94f537b5d420cc3266b73ab84eaafe84`): a stricter validator lock for hybrid finality and a
-stricter `eth_estimateGas` for hybrid transactions, with no change to the chain rules ([notes](notes/1.6.5.md)). 1.6.3 brought
+Both networks run release 1.6.6 (Linux amd64 binary sha256
+`531f10186af67431096ab01a0e99c986dc5c02e4232664b7506705cdb7bd12fe`): a second allocation change at Mainnet block 957,300 and
+Testnet block 1,056,000 ([notes](notes/1.6.6.md)). 1.6.5 brought a stricter validator lock for hybrid finality and a
+stricter `eth_estimateGas` for hybrid transactions ([notes](notes/1.6.5.md)). 1.6.3 brought
 fixes in the transaction pool, the sync and the RPC interface ([notes](notes/1.6.3.md)). 1.6.2 added the hybrid seal key of a new Mainnet
 validator ([notes](notes/1.6.2.md)) to 1.6.1, which brings hybrid accounts from Mainnet block 840,000 and Testnet block
 920,000 ([notes](notes/1.6.1.md)); on the Testnet, 1.6.1 and 1.6.2 follow the same chain. 1.5.2 set the minimum
@@ -81,8 +82,8 @@ validator lock ([notes](notes/1.5.1.md)). Hybrid finality runs from Mainnet bloc
 ([notes](notes/1.5.0.md)). It also carries the private
 vault of the Testnet from block 642,000, the one-time allocation change at Mainnet block
 520,000 and Testnet block 612,800, the hybrid validator seal (ML-DSA-44 next to secp256k1) from Mainnet block 457,750 and
-Testnet block 555,000 with the validators' public keys, and sends new blocks to every peer at once. Every node needs
-1.6.2 or later on the Mainnet and 1.6.1 or later on the Testnet; 1.6.5 is recommended on both.
+Testnet block 555,000 with the validators' public keys, and sends new blocks to every peer at once. Every node of both
+networks needs 1.6.6.
 The source is
 published with each release as `oysbio-source-<version>.tar.gz` and rebuilds byte for byte with the command in the package's `source/BUILD.md`. The CI workflow of this repository does that for the newest release in
 `notes/`, and rebuilds release 1.0.3 with the OysBio EVM extension (`f99e9ac8f3bf8408c27d59d3e70bf5cff06b62dd1015c3ebfe0f022980f17eaa`)

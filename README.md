@@ -103,7 +103,7 @@ const receipt = await waitForSafe(client, { hash });   // resolves once the tran
 Free for everyone, without an application. On Linux:
 
 ```bash
-VERSION=1.6.5        # the current release: docs.oys.bio/downloads
+VERSION=1.6.6        # the current release: docs.oys.bio/downloads
 NET=mainnet          # or testnet
 curl -fsSLO https://docs.oys.bio/downloads/$VERSION/oysbio-node-$VERSION-$NET.tar.gz
 curl -fsSLO https://docs.oys.bio/downloads/$VERSION/oysbio-node-$VERSION-$NET.SHA256SUMS
@@ -162,10 +162,9 @@ allocation, is in [`chain/mainnet/contracts.json`](chain/mainnet/contracts.json)
 
 ## Releases and reproducible builds
 
-Both networks run node release **1.6.5** since 26 December 2026: a fix in the lock that a validator keeps for hybrid
-finality, and a stricter `eth_estimateGas` for hybrid transactions ([notes](release/notes/1.6.5.md)). It follows the same
-chain as 1.6.3. Every node needs 1.6.2 or later on the Mainnet and 1.6.1 or later on the Testnet; 1.6.5 is recommended on
-both. The current release is always on [docs.oys.bio/downloads](https://docs.oys.bio/downloads). Each
+Both networks run node release **1.6.6** since 29 December 2026, and every node needs it: a second allocation change at
+Mainnet block 957,300 and Testnet block 1,056,000 gave the vesting contracts their round amounts
+([notes](release/notes/1.6.6.md)). Older releases stop at the block before. The current release is always on [docs.oys.bio/downloads](https://docs.oys.bio/downloads). Each
 [release](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases) carries the binaries for Linux, macOS and Windows, the operator packages of both networks, `SHA256SUMS` and the full
 source (`oysbio-source-<version>.tar.gz`), which rebuilds the binaries byte for byte with the command in the
 package's `source/BUILD.md`. The [Release workflow](.github/workflows/release.yml) attaches only files that match
@@ -198,8 +197,8 @@ the hybrid validator seal on the Testnet, release 1.2.0 the same seal on the Mai
 propagation, release 1.3.0 the one-time allocation change, release 1.3.1 a `safe` tag that never goes back and one
 sealed block per parent, release 1.4.0 the private vault of the Testnet, release 1.5.0 hybrid finality, release 1.5.1 repairs to the validator
 lock, release 1.5.2 the minimum priority fee of 1 gwei, release 1.6.1 hybrid accounts, release 1.6.2 the hybrid
-seal key of a new Mainnet validator, release 1.6.3 fixes in the pool, the sync and the RPC interface, and release 1.6.5 a
-stricter validator lock; rebuild each from
+seal key of a new Mainnet validator, release 1.6.3 fixes in the pool, the sync and the RPC interface, release 1.6.5 a
+stricter validator lock, and release 1.6.6 the second allocation change; rebuild each from
 `oysbio-source-<version>.tar.gz` on its release page.
 
 </details>
