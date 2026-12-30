@@ -1091,7 +1091,7 @@
       "label": "Validator staking rewards (vesting)",
       "beneficiary": "0xb8b5e858227d4c682ec5dda031adad8f98d47516",
       "amount": "8000000",
-      "atLaunch": "160000",
+      "atLaunch": "0",
       "releases": [
         "2027-08-04T00:00:00.000Z",
         "2027-09-04T00:00:00.000Z",
@@ -1158,7 +1158,7 @@
       "label": "Public sale (vesting)",
       "beneficiary": "0xda533e20e927661cae17a343b665fc06faf92da6",
       "amount": "10000000",
-      "atLaunch": "1000000",
+      "atLaunch": "0",
       "releases": [
         "2027-09-10T00:00:00.000Z",
         "2027-10-10T00:00:00.000Z",
@@ -1390,7 +1390,7 @@
   ],
   "claims": [],
   "governance": {
-    "model": "Company multisig + 48-hour timelock (audit revision 7.1)",
+    "model": "Company multisig + 48-hour timelock",
     "delaySeconds": 172800,
     "guardian": {
       "address": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
