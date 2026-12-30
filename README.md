@@ -205,7 +205,7 @@ stricter validator lock, and release 1.6.6 the second allocation change; rebuild
 
 ## Security
 
-Every change goes through an internal security review (revision 12.38 of 28 December 2026; a summary is on
+Every change goes through an internal security review (revision 12.39 of 30 December 2026; a summary is on
 [oys.bio/security](https://oys.bio/security)), and [Slither](contracts/SLITHER.md) reads every contract on each change. That
 is not an external audit: one will be commissioned once funding is available. The consensus patches, the EVM extension, the
 vesting contract, and the release contract with its price reserve wait for it before Network Launch.
