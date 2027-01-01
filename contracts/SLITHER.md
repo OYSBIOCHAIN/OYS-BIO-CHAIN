@@ -11,26 +11,26 @@ made by the OysBio team itself, not by an outside party.
 
 - Slither 0.11.6 with all 101 detectors. None is switched off.
 - solc 0.8.38, optimizer on with 200 runs, EVM version `paris`: the settings the contracts are built with.
-- All 38 Solidity files in `contracts/src`, each on its own.
+- All 41 Solidity files in `contracts/src`, each on its own.
 - Left out: OpenZeppelin 5.6.1 and 5.4.0, which our contracts import, and the unmodified third-party code in
   `contracts/vendor`.
-- Last run: 28 December 2026.
+- Last run: 2 January 2027.
 
 ## What it reported
 
 | Impact (as rated by Slither) | Results |
 | --- | --- |
-| High | 19 |
-| Medium | 46 |
-| Low | 117 |
-| Informational | 74 |
+| High | 22 |
+| Medium | 52 |
+| Low | 128 |
+| Informational | 79 |
 | Optimization | 6 |
-| Total | 262 |
+| Total | 287 |
 
 One of the Medium results (`incorrect-equality` in `OysBioRelease._take`) appears in some runs of Slither and not in others, so a
-run shows 261 or 262.
+run shows 286 or 287.
 
-[`slither/triage.json`](slither/triage.json) lists all 262, each with the code it points at, a verdict and a reason. There
+[`slither/triage.json`](slither/triage.json) lists all 287, each with the code it points at, a verdict and a reason. There
 are three verdicts:
 
 - `no-harm`: the pattern is there, but what the detector warns of cannot happen.
@@ -41,8 +41,8 @@ are three verdicts:
 
 | Detector | Results | Why it is there |
 | --- | --- | --- |
-| `arbitrary-send-eth` | 7 | The contract pays out coins. The receiver is the caller, an address fixed at creation, an approved address, or named by the miner, or chosen by the owner of the vault. |
-| `reentrancy-eth` | 9 | What is written after the call is the lock itself, or the step of the GHAI share from owed to sent. The functions are locked: a call back in is refused. |
+| `arbitrary-send-eth` | 9 | The contract pays out coins. The receiver is the caller, an address fixed at creation or named by the timelock, an approved address, or named by the miner, or chosen by the owner of the vault. |
+| `reentrancy-eth` | 10 | What is written after the call is the lock itself, or the step of the GHAI share from owed to sent. The functions are locked: a call back in is refused. |
 | `reentrancy-balance` | 2 | The balance is read before and after a swap on purpose, to measure what arrived. The function is locked against a call back in. |
 | `unchecked-transfer` | 1 | The token is the wrapped coin, whose transfer succeeds or reverts and never returns `false`. |
 
@@ -50,25 +50,26 @@ are three verdicts:
 
 | Detector | Results | Why it is there |
 | --- | --- | --- |
-| `incorrect-equality` | 26 | Comparisons with zero that skip an empty payment, and comparisons of day numbers, epochs or kinds. Sending coins to the contract cannot hold any of them at one value to somebody's gain. |
+| `incorrect-equality` | 29 | Comparisons with zero that skip an empty payment, and comparisons of day numbers, epochs, kinds or a hash with the root of a list. Sending coins to the contract cannot hold any of them at one value to somebody's gain. |
 | `uninitialized-local` | 11 | Counters and sums that start at zero, the default in Solidity. |
 | `divide-before-multiply` | 6 | Rounding by a tiny amount, always to the safe side. |
-| `unused-return` | 3 | A return value that is not needed. In one place only whether the other contract answers matters. |
+| `unused-return` | 6 | A return value that is not needed. In one place only whether the other contract answers matters. |
 
 ### Low, Informational and Optimization
 
 | Detector | Results | Why it is there |
 | --- | --- | --- |
-| `timestamp` | 74 | Lock times, release dates and deadlines of hours to years. A block time can be moved by seconds only. |
-| `low-level-calls` | 23 | The usual way to send the coin. Every result is checked. |
+| `timestamp` | 81 | Lock times, release dates and deadlines of hours to years. A block time can be moved by seconds only. |
+| `low-level-calls` | 25 | The usual way to send the coin. Every result is checked. |
 | `assembly` | 21 | Short blocks, mostly payments that ignore what the receiver answers so that it cannot use up the gas. |
 | `costly-loop` | 16 | Batches with a limited length, or paid for by the caller who chose the length. |
-| `missing-zero-check` | 15 | The zero address has a meaning there: it takes an offer back or switches a feature off. |
+| `missing-zero-check` | 16 | The zero address has a meaning there: it takes an offer back or switches a feature off. |
 | `reentrancy-events` | 13 | Only the order of log entries could differ. |
-| `reentrancy-benign` | 8 | A credit written for a receiver who refused the coins, or the count of what the GHAI pool took. The functions are locked. |
+| `reentrancy-benign` | 10 | A credit written for a receiver who refused the coins, or the count of what the GHAI pool or the mining pool took. The functions are locked. |
 | `cyclomatic-complexity` | 10 | Functions with many checks in a row. |
 | `immutable-states` | 6 | Values kept in storage so that a genesis block can set them. |
-| `calls-loop` | 7 | One payment per receiver in a batch, and the view of the GHAI pool that asks each paying contract for its share. |
+| `calls-loop` | 8 | One payment per receiver in a batch, one read per season of the airdrop, and the view of the GHAI pool that asks each paying contract for its share. |
+| `unindexed-event-address` | 3 | Events that the admin causes a few times at most. |
 | `naming-convention` | 2 | Names fixed by an interface. |
 | `dead-code` | 1 | A shared function that the contracts built on it use. |
 | `unimplemented-functions` | 1 | An abstract contract on purpose. |

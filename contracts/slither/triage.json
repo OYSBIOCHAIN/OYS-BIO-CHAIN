@@ -467,6 +467,38 @@
       "reason": "Kept in storage on purpose: a genesis block can create these contracts by writing their storage, which is not possible with immutable values. No function changes them."
     },
     {
+      "check": "missing-zero-check",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioDollar.sol",
+      "contract": "OysBioDollar",
+      "function": "proposeAdmin(address)",
+      "code": [
+        "address proposed",
+        "pendingAdmin = proposed"
+      ],
+      "functionHash": "d40f801815cb029d",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "address(0) takes a proposal back. Nobody can accept in its name: acceptAdmin asks that the caller is the proposed address, and until then the admin stays the same."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioDollar.sol",
+      "contract": "OysBioDollar",
+      "function": "_take(uint256)",
+      "code": [
+        "OysBioDollar._take(uint256)",
+        "id >= _redemptions.length || _redemptions[id].status != Status.Owed"
+      ],
+      "functionHash": "265c585bfd774e37",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "No time is compared here. The checks are the number and the state of a redemption; the detector follows the stored time that lies in the same record."
+    },
+    {
       "check": "arbitrary-send-eth",
       "impact": "High",
       "confidence": "Medium",
@@ -1690,6 +1722,136 @@
       "contractHash": "",
       "verdict": "intended",
       "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "arbitrary-send-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioMiningSupply.sol",
+      "contract": "OysBioMiningSupply",
+      "function": "refill()",
+      "code": [
+        "OysBioMiningSupply.refill()",
+        "(bool ok,) = pool.call{value: sent}(\"\")"
+      ],
+      "functionHash": "07e4407d2b4ff0af",
+      "contractHash": "a6f3f147134ea520",
+      "verdict": "intended",
+      "reason": "Anyone may call it, but the coins go only to pool, which only the admin (the 48-hour timelock) names and which must be a contract. The caller chooses neither the receiver nor the amount."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioMiningSupply.sol",
+      "contract": "OysBioMiningSupply",
+      "function": "refill()",
+      "code": [
+        "OysBioMiningSupply.refill()",
+        "asked == 0 && sent == 0"
+      ],
+      "functionHash": "07e4407d2b4ff0af",
+      "contractHash": "a6f3f147134ea520",
+      "verdict": "no-harm",
+      "reason": "Stops only a call that asked for nothing and has nothing to send. Coins that somebody sends here are passed on to the pool, so they cannot block it."
+    },
+    {
+      "check": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioMiningSupply.sol",
+      "contract": "OysBioMiningSupply",
+      "function": "refill()",
+      "code": [
+        "OysBioMiningSupply.refill()",
+        "r.requestExit(position, can, 0)"
+      ],
+      "functionHash": "07e4407d2b4ff0af",
+      "contractHash": "a6f3f147134ea520",
+      "verdict": "intended",
+      "reason": "The number of the request is not needed: requests are never cancelled, changed or offered for sale by this contract."
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioMiningSupply.sol",
+      "contract": "OysBioMiningSupply",
+      "function": "refill()",
+      "code": [
+        "OysBioMiningSupply.refill()",
+        "r.requestExit(position, can, 0)",
+        "r.withdrawOwed(payable(address(this)))",
+        "r.requestExit(position, can, 0)",
+        "r.withdrawOwed(payable(address(this)))",
+        "delivered += sent"
+      ],
+      "functionHash": "07e4407d2b4ff0af",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Counts what is delivered. The function is nonReentrant, the calls before it go to the release contract that the admin named once, and the amount is the balance read after them."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioMiningSupply.sol",
+      "contract": "OysBioMiningSupply",
+      "function": "refill()",
+      "code": [
+        "OysBioMiningSupply.refill()",
+        "address(r) != address(0) && r.listingAt() != 0 && block.timestamp >= r.listingAt()"
+      ],
+      "functionHash": "07e4407d2b4ff0af",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The listing time, fixed in the release contract. A block time can be moved by seconds only."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioMiningSupply.sol",
+      "contract": "OysBioMiningSupply",
+      "function": "refill()",
+      "code": [
+        "OysBioMiningSupply.refill()",
+        "(bool ok,) = pool.call{value: sent}(\"\")"
+      ],
+      "functionHash": "07e4407d2b4ff0af",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "unindexed-event-address",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioMiningSupply.sol",
+      "contract": "OysBioMiningSupply",
+      "function": "",
+      "code": [
+        "event Connected(address release, uint256 position);"
+      ],
+      "functionHash": "",
+      "contractHash": "",
+      "verdict": "style",
+      "reason": "Set by the admin a few times at most; the explorer reads all events of the contract. Without an index nothing is lost."
+    },
+    {
+      "check": "unindexed-event-address",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioMiningSupply.sol",
+      "contract": "OysBioMiningSupply",
+      "function": "",
+      "code": [
+        "event PoolChanged(address pool);"
+      ],
+      "functionHash": "",
+      "contractHash": "",
+      "verdict": "style",
+      "reason": "Set by the admin a few times at most; the explorer reads all events of the contract. Without an index nothing is lost."
     },
     {
       "check": "assembly",
@@ -3732,6 +3894,271 @@
       "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
     },
     {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioRelease.sol",
+      "contract": "OysBioRelease",
+      "function": "_take(OysBioRelease.Position,OysBioRelease.Request,uint256)",
+      "code": [
+        "OysBioRelease._take(OysBioRelease.Position,OysBioRelease.Request,uint256)",
+        "waiting[p.kind == Kind.Sale ? 0 : 1] -= amount"
+      ],
+      "functionHash": "af8082c650424480",
+      "contractHash": "d8ee2a20aaf9c8b5",
+      "verdict": "no-harm",
+      "reason": "Compares the kind of a position (a fixed list of three values) to choose which of two sums to reduce. It is not a balance.",
+      "sometimes": true
+    },
+    {
+      "check": "arbitrary-send-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioSeasonAirdrop.sol",
+      "contract": "OysBioSeasonAirdrop",
+      "function": "_send(address,uint256)",
+      "code": [
+        "OysBioSeasonAirdrop._send(address,uint256)",
+        "(bool ok,) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "74bdbd617eb2b497",
+      "contractHash": "2bc84b029f3a084e",
+      "verdict": "intended",
+      "reason": "Reached from a claim (the listed account, or the address this account names itself) and from close (an address fixed at creation). All of them are nonReentrant."
+    },
+    {
+      "check": "reentrancy-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "file": "src/OysBioSeasonAirdrop.sol",
+      "contract": "OysBioSeasonAirdrop",
+      "function": "_claim(uint256,address,address,uint256,bytes32[])",
+      "code": [
+        "OysBioSeasonAirdrop._claim(uint256,address,address,uint256,bytes32[])",
+        "_send(to, paid)",
+        "(bool ok,) = to.call{value: amount}(\"\")",
+        "_payGhai(ghaiOwed)",
+        "ghaiOwed -= amount",
+        "ghaiOwed += amount"
+      ],
+      "functionHash": "80c602c8adf04166",
+      "contractHash": "2bc84b029f3a084e",
+      "verdict": "no-harm",
+      "reason": "The function is nonReentrant, and so is everything that pays. The claim is marked, and the share booked as owed, before the person is paid, so also a view called during the payment sees the right totals; what is written after it is only the step from owed to sent."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioSeasonAirdrop.sol",
+      "contract": "OysBioSeasonAirdrop",
+      "function": "verify(uint256,address,uint256,bytes32[])",
+      "code": [
+        "OysBioSeasonAirdrop.verify(uint256,address,uint256,bytes32[])",
+        "return h == _seasons[season].root"
+      ],
+      "functionHash": "e078e613891feaa4",
+      "contractHash": "2bc84b029f3a084e",
+      "verdict": "intended",
+      "reason": "Compares a hash with the root of the published list: only the exact value may pass. Without a list the root is 0, and a claim stops before this check."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "file": "src/OysBioSeasonAirdrop.sol",
+      "contract": "OysBioSeasonAirdrop",
+      "function": "close(uint256)",
+      "code": [
+        "OysBioSeasonAirdrop.close(uint256)",
+        "amount == 0"
+      ],
+      "functionHash": "729fc51f9f7b1f01",
+      "contractHash": "2bc84b029f3a084e",
+      "verdict": "no-harm",
+      "reason": "With nothing left there is nothing to send, and the season is closed all the same. Any other amount is sent."
+    },
+    {
+      "check": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioSeasonAirdrop.sol",
+      "contract": "OysBioSeasonAirdrop",
+      "function": "_claim(uint256,address,address,uint256,bytes32[])",
+      "code": [
+        "OysBioSeasonAirdrop._claim(uint256,address,address,uint256,bytes32[])",
+        "release.payRewardStaked(s.position, to, amount)"
+      ],
+      "functionHash": "ceb5aacda5ac1aee",
+      "contractHash": "2bc84b029f3a084e",
+      "verdict": "intended",
+      "reason": "The number of the new staked position is not needed; the release contract reports it in its event."
+    },
+    {
+      "check": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "file": "src/OysBioSeasonAirdrop.sol",
+      "contract": "OysBioSeasonAirdrop",
+      "function": "close(uint256)",
+      "code": [
+        "OysBioSeasonAirdrop.close(uint256)",
+        "release.payStaked(s.position, sweepTo, amount)"
+      ],
+      "functionHash": "729fc51f9f7b1f01",
+      "contractHash": "2bc84b029f3a084e",
+      "verdict": "intended",
+      "reason": "The number of the new staked position is not needed; the release contract reports it in its event."
+    },
+    {
+      "check": "calls-loop",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioSeasonAirdrop.sol",
+      "contract": "OysBioSeasonAirdrop",
+      "function": "connect(address)",
+      "code": [
+        "OysBioSeasonAirdrop.connect(address)",
+        "ISeasonRelease.Position memory p = r.position(ids[i])"
+      ],
+      "functionHash": "3766bb2004b8eb67",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Reads one position for each season, whose number is fixed at creation. Only the admin calls it, and if a read fails nothing is connected."
+    },
+    {
+      "check": "reentrancy-benign",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioSeasonAirdrop.sol",
+      "contract": "OysBioSeasonAirdrop",
+      "function": "_claim(uint256,address,address,uint256,bytes32[])",
+      "code": [
+        "OysBioSeasonAirdrop._claim(uint256,address,address,uint256,bytes32[])",
+        "_send(to, paid)",
+        "(bool ok,) = to.call{value: amount}(\"\")",
+        "_payGhai(ghaiOwed)",
+        "ghaiPaid += amount",
+        "ghaiPaid -= amount"
+      ],
+      "functionHash": "80c602c8adf04166",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "Counts what was sent to the GHAI pool, or takes it back when the pool refused. The function is nonReentrant."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioSeasonAirdrop.sol",
+      "contract": "OysBioSeasonAirdrop",
+      "function": "_final(OysBioSeasonAirdrop.Season)",
+      "code": [
+        "OysBioSeasonAirdrop._final(OysBioSeasonAirdrop.Season)",
+        "return s.finalAt != 0 && block.timestamp >= s.finalAt"
+      ],
+      "functionHash": "ca39ac7bae6157d8",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Dates days and months apart: the end of a review, the day of a season, a year of claims. A block time can be moved by seconds only."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioSeasonAirdrop.sol",
+      "contract": "OysBioSeasonAirdrop",
+      "function": "verify(uint256,address,uint256,bytes32[])",
+      "code": [
+        "OysBioSeasonAirdrop.verify(uint256,address,uint256,bytes32[])",
+        "return h == _seasons[season].root"
+      ],
+      "functionHash": "e078e613891feaa4",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "No time is compared here, only hashes; the detector follows the time that lies in the same record."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioSeasonAirdrop.sol",
+      "contract": "OysBioSeasonAirdrop",
+      "function": "close(uint256)",
+      "code": [
+        "OysBioSeasonAirdrop.close(uint256)",
+        "block.timestamp < end"
+      ],
+      "functionHash": "729fc51f9f7b1f01",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Dates days and months apart: the end of a review, the day of a season, a year of claims. A block time can be moved by seconds only."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioSeasonAirdrop.sol",
+      "contract": "OysBioSeasonAirdrop",
+      "function": "connect(address)",
+      "code": [
+        "OysBioSeasonAirdrop.connect(address)",
+        "ids.length < n || (ids.length > n && r.position(ids[n]).kind != KIND_OPEN)",
+        "i < n"
+      ],
+      "functionHash": "3766bb2004b8eb67",
+      "contractHash": "",
+      "verdict": "no-harm",
+      "reason": "No time is compared here: the checks are the number and the kind of the positions."
+    },
+    {
+      "check": "timestamp",
+      "impact": "Low",
+      "confidence": "Medium",
+      "file": "src/OysBioSeasonAirdrop.sol",
+      "contract": "OysBioSeasonAirdrop",
+      "function": "_claim(uint256,address,address,uint256,bytes32[])",
+      "code": [
+        "OysBioSeasonAirdrop._claim(uint256,address,address,uint256,bytes32[])",
+        "block.timestamp < from"
+      ],
+      "functionHash": "ceb5aacda5ac1aee",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "Dates days and months apart: the end of a review, the day of a season, a year of claims. A block time can be moved by seconds only."
+    },
+    {
+      "check": "low-level-calls",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioSeasonAirdrop.sol",
+      "contract": "OysBioSeasonAirdrop",
+      "function": "_send(address,uint256)",
+      "code": [
+        "OysBioSeasonAirdrop._send(address,uint256)",
+        "(bool ok,) = to.call{value: amount}(\"\")"
+      ],
+      "functionHash": "74bdbd617eb2b497",
+      "contractHash": "",
+      "verdict": "intended",
+      "reason": "The usual way to send the native coin to an address that may be a contract. The result is checked."
+    },
+    {
+      "check": "unindexed-event-address",
+      "impact": "Informational",
+      "confidence": "High",
+      "file": "src/OysBioSeasonAirdrop.sol",
+      "contract": "OysBioSeasonAirdrop",
+      "function": "",
+      "code": [
+        "event Connected(address release);"
+      ],
+      "functionHash": "",
+      "contractHash": "",
+      "verdict": "style",
+      "reason": "Set by the admin a few times at most; the explorer reads all events of the contract. Without an index nothing is lost."
+    },
+    {
       "check": "missing-zero-check",
       "impact": "Low",
       "confidence": "Medium",
@@ -4278,23 +4705,6 @@
       "contractHash": "",
       "verdict": "intended",
       "reason": "One new token number per token. A batch has at most 500 (MAX_PER_TX), and the owner of the collection pays the gas."
-    },
-    {
-      "check": "incorrect-equality",
-      "impact": "Medium",
-      "confidence": "High",
-      "file": "src/OysBioRelease.sol",
-      "contract": "OysBioRelease",
-      "function": "_take(OysBioRelease.Position,OysBioRelease.Request,uint256)",
-      "code": [
-        "OysBioRelease._take(OysBioRelease.Position,OysBioRelease.Request,uint256)",
-        "waiting[p.kind == Kind.Sale ? 0 : 1] -= amount"
-      ],
-      "functionHash": "af8082c650424480",
-      "contractHash": "d8ee2a20aaf9c8b5",
-      "verdict": "no-harm",
-      "reason": "Compares the kind of a position (a fixed list of three values) to choose which of two sums to reduce. It is not a balance.",
-      "sometimes": true
     }
   ]
 }

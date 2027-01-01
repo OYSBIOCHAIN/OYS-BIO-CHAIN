@@ -156,7 +156,7 @@ allocation, is in [`chain/mainnet/contracts.json`](chain/mainnet/contracts.json)
 | [`contracts/src/`](contracts/src) | Source of the OysBio contracts: vesting, Multi-Send, timelock, mining, staking, claim, fee vault, Names, Chat, the NFT market, OysBio Studio and the vault of the private transfers trial |
 | [`contracts/SLITHER.md`](contracts/SLITHER.md) | What the Slither analyser reports on these contracts, why, and how to run it yourself |
 | [`contracts/vendor/`](contracts/vendor) | The Safe 1.4.1 build and the Uniswap V2 build of OysBio DeFi (three recorded edits), with their compiler inputs and provenance |
-| [`patches/`](patches) | The OysBio changes to go-ethereum v1.13.15: branding, Clique fallback sealing, security fixes, reorg guard, BFT safe quorum, and in `evm-ext/` the EVM extension with its activation schedules |
+| [`patches/`](patches) | The OysBio changes to go-ethereum v1.13.15: branding, Clique fallback signing, security fixes, reorg guard, BFT safe quorum, and in `evm-ext/` the EVM extension with its activation schedules |
 | [`release/`](release) | The node package for operators, how it is built, and the notes of each release |
 | [`docs/`](docs) | Whitepaper, tokenomics and technical documentation (PDF) |
 
@@ -205,7 +205,7 @@ stricter validator lock, and release 1.6.6 the second allocation change; rebuild
 
 ## Security
 
-Every change goes through an internal security review (revision 12.39 of 30 December 2026; a summary is on
+Every change goes through an internal security review (revision 12.40 of 1 January 2027; a summary is on
 [oys.bio/security](https://oys.bio/security)), and [Slither](contracts/SLITHER.md) reads every contract on each change. That
 is not an external audit: one will be commissioned once funding is available. The consensus patches, the EVM extension, the
 vesting contract, and the release contract with its price reserve wait for it before Network Launch.

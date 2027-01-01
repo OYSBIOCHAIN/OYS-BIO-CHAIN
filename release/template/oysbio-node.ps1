@@ -33,7 +33,7 @@ $cfg = @{
 $envFile = if ($env:OYSBIO_ENV) { $env:OYSBIO_ENV } else { Join-Path $Here 'node.env' }
 if (Test-Path $envFile) {
     foreach ($line in Get-Content $envFile) {
-        if ($line -match '^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$') { $cfg[$Matches[1]] = $Matches[2] }
+        if ($line -match '^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$') { $k = $Matches[1]; $cfg[$k] = $Matches[2] -replace '(^|\s+)#.*$', '' }
     }
 }
 if (-not [IO.Path]::IsPathRooted($cfg.DATA_DIR)) { $cfg.DATA_DIR = [IO.Path]::GetFullPath((Join-Path $Here $cfg.DATA_DIR)) }

@@ -94,6 +94,7 @@ Every node must run a release that knows each network upgrade before its block. 
 | Private vault of the Testnet | none | block 642,000 |
 | Hybrid finality (blocks go on becoming safe while a validator is away) | block 730,000 | block 810,000 |
 | Hybrid accounts, optional (transaction type `0x50`) | block 840,000 | block 920,000 |
+| Second allocation change (one block, the total supply stays the same) | block 957,300 | block 1,056,000 |
 
 To upgrade, stop the node, replace `bin/`, `oysbio-node.*` and `network/` with the new package, and start again. The data folder stays.
 
